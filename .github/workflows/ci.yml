@@ -1,0 +1,107 @@
+name: CI
+
+# - Linux: the unit tests of the platform-independent engine (net10.0), with the code coverage
+#   (summary in the job, report in the artifacts). Restore evaluates every target framework of the library,
+#   so the Android workload is installed even though only net10.0 is built.
+# - Windows: the library for every target (Android, iOS, Mac Catalyst and Windows: a library needs no Mac), the sample
+#   app for Android and Windows, and the package.
+
+on:
+  push:
+    branches: [ main, 'release/*', 'release-candidate/*' ]
+  pull_request:
+    branches: [ main, 'release/*', 'release-candidate/*' ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test (ubuntu-latest)
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v6
+      with:
+        global-json-file: global.json
+
+    - name: Install the Android workload
+      run: dotnet workload install maui-android
+
+    - name: Test with coverage
+      run: dotnet test -c Release tests/PdfViewer.Tests/PdfViewer.Tests.csproj --logger trx --results-directory TestResults --collect "XPlat Code Coverage"
+
+    - name: Coverage report
+      run: |
+        dotnet tool install --global dotnet-reportgenerator-globaltool --version 5.6.0
+        reportgenerator -reports:"TestResults/**/coverage.cobertura.xml" -targetdir:coverage-report \
+          -reporttypes:"MarkdownSummaryGithub;HtmlInline;Cobertura" -assemblyfilters:"+Mafesoft.*"
+        cat coverage-report/SummaryGithub.md >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Upload coverage report
+      uses: actions/upload-artifact@v7
+      with:
+        name: coverage-report
+        path: coverage-report
+
+    - name: Upload test results
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: test-results
+        path: TestResults
+
+  build:
+    name: Build (windows-latest)
+    runs-on: windows-latest
+
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v6
+      with:
+        global-json-file: global.json
+
+    - name: Setup Java
+      uses: actions/setup-java@v4
+      with:
+        distribution: microsoft
+        java-version: '21'
+
+    - name: Install the MAUI workload
+      run: dotnet workload install maui
+
+    # The Android platform and build tools that .NET 10 compiles against.
+    - name: Install Android dependencies
+      run: >
+        dotnet build src/PdfViewer/PdfViewer.csproj
+        -t:InstallAndroidDependencies -f net10.0-android
+        -p:AndroidSdkDirectory="$ANDROID_HOME" -p:AcceptAndroidSDKLicenses=True
+
+    - name: Build the library
+      run: dotnet build -c Release src/PdfViewer/PdfViewer.csproj
+
+    # iOS and Mac Catalyst apps need a Mac to build: the sample is built for Android and Windows only.
+    - name: Build the sample
+      run: |
+        for FRAMEWORK in net10.0-android net10.0-windows10.0.19041.0; do
+          dotnet build -c Debug samples/PdfViewer.Sample/PdfViewer.Sample.csproj -f $FRAMEWORK -p:TargetFrameworks=$FRAMEWORK
+        done
+
+    - name: Pack
+      run: dotnet pack -c Release --no-build -o artifacts src/PdfViewer/PdfViewer.csproj
+
+    - name: Upload package
+      uses: actions/upload-artifact@v7
+      with:
+        name: nuget-package
+        path: artifacts/*

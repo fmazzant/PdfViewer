@@ -1,4 +1,8 @@
-# Architecture
+# PdfViewer design document
+
+[README](../README.md) · [Getting started](getting-started.md) · [API reference](api.md) · [Platforms](platforms.md) · [Extending](extending.md)
+
+## Architecture
 
 The only platform-specific code is the **renderer**: it receives a page number and a width and returns an image. Everything else is shared MAUI code, which is why the viewer behaves the same everywhere.
 
@@ -32,7 +36,7 @@ The only platform-specific code is the **renderer**: it receives a page number a
 - **Immediate layout.** Opening a document reads only the size of every page. The scroll extent is right from the first frame even for documents with thousands of pages, and pages of different formats (A4, A3, landscape) are laid out naturally.
 - **Progressive rendering.** Each page appears first as a placeholder, then as a low-resolution draft, finally at full resolution for the screen density.
 - **Two-step zoom.** During the gesture the existing image is scaled (smooth, 60 fps); on release the page is rendered again at the resolution of the new zoom.
-- **Image size cap.** Beyond a resolution (4096 px on the longest side by default, `PdfViewerOptions.MaxRenderSize`) the whole page is no longer rendered again. Tiled rendering for very high zoom is on the roadmap.
+- **Image size cap.** Beyond a resolution (4096 px on the longest side by default, `PdfViewerOptions.MaxRenderSize`) the whole page is no longer rendered again. Tiled rendering for very high zoom is planned for a later version.
 - **Night mode.** Applied as a color filter while drawing, without rendering again.
 
 ## Test documents

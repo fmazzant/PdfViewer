@@ -206,7 +206,7 @@ public class PdfViewer : ContentView
     public Task LoadAsync(PdfSource source, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(source);
-        // The loading pipeline (DocumentLoader, renderer, Viewport) arrives in 1.0.0, see the roadmap.
+        // The loading pipeline (DocumentLoader, renderer, Viewport) arrives in 1.0.0.
         throw new NotImplementedException("Loading documents arrives in 1.0.0.");
     }
 
