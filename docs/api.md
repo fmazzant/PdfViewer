@@ -1,0 +1,85 @@
+# API reference
+
+All public types are in the `Mafesoft.Maui.PdfViewer` namespace and in the XAML namespace `http://mafesoft.com/maui/pdfviewer`. `UseMafesoftPdfViewer()` is in `Microsoft.Maui.Hosting`, next to `UseMauiApp`.
+
+## PdfViewer
+
+### Properties
+
+All of them are bindable.
+
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `Source` | `PdfSource` | null | The document to show |
+| `CurrentPage` | `int` | 1 | The current page, starting from 1. Two-way by default |
+| `PageCount` | `int` | 0 | Read-only. Number of pages of the open document |
+| `Zoom` | `double` | 1 | Zoom factor |
+| `MinZoom` | `double` | 1 | Smallest zoom factor |
+| `MaxZoom` | `double` | 5 | Largest zoom factor |
+| `ScrollMode` | `PdfScrollMode` | `Vertical` | `Vertical`, `Horizontal`, `SinglePage` (swipe one page at a time) |
+| `FitMode` | `PdfFitMode` | `Width` | `Width` (the page fills the width), `Page` (the whole page is visible) |
+| `PageSpacing` | `double` | 8 | Space between pages |
+| `NightMode` | `bool` | false | Inverted colors for reading in the dark |
+| `ShowThumbnailsButton` | `bool` | true | Shows the button that opens the thumbnails panel |
+| `ThumbnailsPosition` | `PdfThumbnailsPosition` | `Bottom` | `Top`, `Left`, `Right`, `Bottom`: where the panel opens |
+| `IsThumbnailsOpen` | `bool` | false | Whether the panel is open. Two-way, so the app can open and close it |
+| `ThumbnailSize` | `double` | NaN | Width of the thumbnails; NaN means 96 on phones, 128 on tablets and desktops |
+| `IsLoading` | `bool` | false | Read-only. True while loading or downloading |
+| `Overlays` | `IList<IPdfPageOverlay>` | empty | Layers drawn on top of the pages, see [overlays](extending.md#overlays) |
+
+The enums carry the `Pdf` prefix so they do not clash with `Microsoft.Maui.Controls.ScrollMode`; in XAML you write the plain value, e.g. `ScrollMode="Horizontal"`.
+
+### Events
+
+| Event | Arguments | Raised when |
+|---|---|---|
+| `DocumentLoaded` | `Document` (`PageCount`, `Title`, `Author`) | The document is open |
+| `PageChanged` | `OldPage`, `NewPage` | `CurrentPage` changes |
+| `PasswordRequested` | `IsRetry`, `Password`, `Deferral` | The document is protected |
+| `LoadFailed` | `Reason`, `Exception` | The document cannot be opened |
+
+`PdfLoadFailedReason`: `Corrupted`, `Network`, `WrongPassword`, `NotSupported`, `NotFound`.
+
+### Methods
+
+| Method | Description |
+|---|---|
+| `LoadAsync(PdfSource, CancellationToken)` | Opens a document. Same as setting `Source`, but awaitable |
+| `GoToPageAsync(int page, bool animate = true)` | Scrolls to a page, starting from 1; out-of-range values are clamped |
+| `ZoomTo(double zoom)` | Sets the zoom, clamped between `MinZoom` and `MaxZoom` |
+
+## PdfThumbnails
+
+The thumbnails of a viewer as a separate control, for layouts the built-in panel does not cover.
+
+```xml
+<pdf:PdfViewer x:Name="Viewer" Source="manual.pdf" ShowThumbnailsButton="False" />
+<pdf:PdfThumbnails Viewer="{x:Reference Viewer}" Orientation="Vertical" />
+```
+
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `Viewer` | `PdfViewer` | null | The viewer whose pages are shown |
+| `Orientation` | `ScrollOrientation` | `Horizontal` | Scroll direction of the strip |
+
+## PdfSource
+
+| Member | Description |
+|---|---|
+| `FromFile(string path)` | A file on the device |
+| `FromAsset(string name)` | A file in `Resources/Raw` |
+| `FromStream(Func<Stream>)`, `FromStream(Func<CancellationToken, Task<Stream>>)` | A stream opened on demand |
+| `FromUri(Uri)`, `FromUri(string)` | A document to download |
+| `FromBytes(byte[])` | A document in memory |
+| `FromString(string)`, implicit conversion | Recognizes a URL, a path or an asset name |
+
+The concrete types (`FilePdfSource`, `AssetPdfSource`, `StreamPdfSource`, `UriPdfSource`, `BytesPdfSource`) are public so that [custom resolvers](extending.md#custom-sources) can inspect them.
+
+## PdfViewerOptions
+
+| Member | Default | Description |
+|---|---|---|
+| `CacheMemoryLimit` | computed | Upper bound of the memory used by rendered pages, in bytes |
+| `MaxRenderSize` | 4096 | Longest side of a rendered page, in pixels |
+| `UseRenderer<T>()` | platform renderer | Replaces the renderer |
+| `AddSourceResolver<T>()` | none | Adds a resolver for custom sources |

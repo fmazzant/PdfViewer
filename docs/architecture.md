@@ -1,0 +1,40 @@
+# Architecture
+
+The only platform-specific code is the **renderer**: it receives a page number and a width and returns an image. Everything else is shared MAUI code, which is why the viewer behaves the same everywhere.
+
+```
+                         shared MAUI code
+┌──────────────────────────────────────────────────────────────────────┐
+│  PdfViewer  ──►  Viewport  ──►  RenderScheduler  ──►  PageCache      │
+│  gestures,       visible        priority queue,       LRU with a     │
+│  zoom, scroll    pages          cancellation          memory cap     │
+│                                       │                              │
+│  PdfSource  ──►  DocumentLoader  ──►  IPdfPageRenderer               │
+│  file, stream,   local copy,          OpenAsync · GetPageSize ·      │
+│  URL, bytes      password             RenderPageAsync                │
+└───────────────────────────────────────┬──────────────────────────────┘
+              ┌──────────────┬──────────┴───┬──────────────────┐
+           Android          iOS          macOS             Windows
+         PdfRenderer       PDFKit    PDFKit (Catalyst)  Windows.Data.Pdf
+```
+
+| Component | Responsibility |
+|---|---|
+| `PdfViewer` | The public control. Handles gestures (pinch, pan, double tap), inertial scrolling and the bindable properties. |
+| `Viewport` | Computes the position of every page from the page sizes alone, without rendering, and knows which pages are visible. Only the visible pages and one or two neighbors are kept in memory. |
+| `RenderScheduler` | Priority queue: visible pages first, then their neighbors, then thumbnails. Cancels renders that became useless during a fast scroll. One worker per document. |
+| `PageCache` | LRU cache of page images with a memory ceiling; emptied, except for the visible pages, when the system reports low memory. |
+| `DocumentLoader` | Turns any source into a local seekable file, handles downloads and passwords. |
+| `IPdfPageRenderer` | The only contract implemented per platform: open the document, read the page sizes, produce the image of a page. |
+
+## Rendering strategy
+
+- **Immediate layout.** Opening a document reads only the size of every page. The scroll extent is right from the first frame even for documents with thousands of pages, and pages of different formats (A4, A3, landscape) are laid out naturally.
+- **Progressive rendering.** Each page appears first as a placeholder, then as a low-resolution draft, finally at full resolution for the screen density.
+- **Two-step zoom.** During the gesture the existing image is scaled (smooth, 60 fps); on release the page is rendered again at the resolution of the new zoom.
+- **Image size cap.** Beyond a resolution (4096 px on the longest side by default, `PdfViewerOptions.MaxRenderSize`) the whole page is no longer rendered again. Tiled rendering for very high zoom is on the roadmap.
+- **Night mode.** Applied as a color filter while drawing, without rendering again.
+
+## Test documents
+
+Every device test runs on a fixed set of PDFs in `assets/test-pdfs`: a 1,000-page document, mixed page formats, landscape pages, a high-resolution scan, a password-protected PDF, a corrupted file and a very large PDF (over 100 MB).

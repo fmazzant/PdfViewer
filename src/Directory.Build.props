@@ -1,0 +1,27 @@
+<Project>
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+
+  <!-- Short project names (PdfViewer) map to the full assembly,
+       root namespace and NuGet package id (Mafesoft.Maui.PdfViewer). -->
+  <PropertyGroup>
+    <AssemblyName>Mafesoft.Maui.$(MSBuildProjectName)</AssemblyName>
+    <RootNamespace>Mafesoft.Maui.$(MSBuildProjectName)</RootNamespace>
+    <PackageId>Mafesoft.Maui.$(MSBuildProjectName)</PackageId>
+  </PropertyGroup>
+
+  <!-- Settings shared by the NuGet packages under src/. -->
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>maui;dotnet-maui;pdf;pdf-viewer;android;ios</PackageTags>
+    <RepositoryType>git</RepositoryType>
+    <RepositoryUrl>https://github.com/fmazzant/PdfViewer</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/fmazzant/PdfViewer</PackageProjectUrl>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="$(MSBuildThisFileDirectory)../README.md" Pack="true" PackagePath="/" Visible="false" />
+  </ItemGroup>
+</Project>

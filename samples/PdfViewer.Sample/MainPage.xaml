@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:pdf="http://mafesoft.com/maui/pdfviewer"
+             x:Class="PdfViewerSample.MainPage"
+             Title="PdfViewer">
+
+    <Grid RowDefinitions="Auto,*">
+        <Label Text="{Binding Source={x:Reference Viewer}, Path=PageCount, StringFormat='Pages: {0}'}"
+               Margin="16,8" />
+
+        <!-- Level 1: one line. The rendering engine arrives in 1.0.0; until then the viewer is empty. -->
+        <pdf:PdfViewer x:Name="Viewer"
+                       Grid.Row="1"
+                       Source="sample.pdf"
+                       ThumbnailsPosition="Bottom" />
+    </Grid>
+
+</ContentPage>

@@ -1,0 +1,57 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [5 0 R 7 0 R 9 0 R] /Count 3 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Length 122 >>
+stream
+BT /F1 36 Tf 60 722 Td (Page 1 - A4 portrait) Tj ET
+BT /F1 14 Tf 60 682 Td (Mafesoft.Maui.PdfViewer sample document) Tj ET
+endstream
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 4 0 R >>
+endobj
+6 0 obj
+<< /Length 123 >>
+stream
+BT /F1 36 Tf 60 475 Td (Page 2 - A4 landscape) Tj ET
+BT /F1 14 Tf 60 435 Td (Mafesoft.Maui.PdfViewer sample document) Tj ET
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Resources << /Font << /F1 3 0 R >> >> /Contents 6 0 R >>
+endobj
+8 0 obj
+<< /Length 122 >>
+stream
+BT /F1 36 Tf 60 722 Td (Page 3 - A4 portrait) Tj ET
+BT /F1 14 Tf 60 682 Td (Mafesoft.Maui.PdfViewer sample document) Tj ET
+endstream
+endobj
+9 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 8 0 R >>
+endobj
+xref
+0 10
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000127 00000 n 
+0000000197 00000 n 
+0000000370 00000 n 
+0000000496 00000 n 
+0000000670 00000 n 
+0000000796 00000 n 
+0000000969 00000 n 
+trailer
+<< /Size 10 /Root 1 0 R >>
+startxref
+1095
+%%EOF
