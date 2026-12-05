@@ -1,4 +1,4 @@
-namespace Mafesoft.Maui.PdfViewer.Platforms.Android;
+namespace Mafesoft.Maui.PdfViewer.Platforms;
 
 /// <summary>
 /// Renderer built on <c>android.graphics.pdf.PdfRenderer</c>: native, no extra dependency.

@@ -1,9 +1,9 @@
 # PdfViewer
 
-**PdfViewer is a cross-platform PDF viewer control for .NET MAUI.** A single rendering engine gives the same experience on every platform, with Android and iOS first, and one line of XAML is enough to use it. It includes a scrollable page thumbnails panel that you can place at the top, left, right or bottom of the viewer.
+**PdfViewer is a cross-platform PDF viewer control for .NET MAUI.** A single rendering engine gives the same experience on Android, iOS, macOS and Windows, and one line of XAML is enough to use it. It includes a scrollable page thumbnails panel that you can place at the top, left, right or bottom of the viewer.
 
 > [!NOTE]
-> PdfViewer is under active development and not yet published. Version 1.0.0 is the first release (`Mafesoft.Maui.PdfViewer`, Android and iOS); the other features arrive in the next minor versions, see the [roadmap](#roadmap). Versions follow [semantic versioning](https://semver.org): major.minor.patch.
+> PdfViewer is under active development and not yet published. Version 1.0.0 is the first release (`Mafesoft.Maui.PdfViewer`, all four platforms); the other features arrive in the next minor versions, see the [roadmap](#roadmap). Versions follow [semantic versioning](https://semver.org): major.minor.patch.
 
 ## Why PdfViewer
 
@@ -15,7 +15,7 @@ Showing a PDF in a MAUI app today means choosing between two uncomfortable optio
 - **One engine.** Native code only turns a page into an image. Scrolling, zoom, gestures, thumbnails and navigation are written once in MAUI, so they behave the same everywhere.
 - **No external dependencies.** The PDF engines already in the operating system do the rendering: no native libraries to ship, no growth in app size.
 - **Smooth with huge documents.** Page virtualization, a memory-capped cache and progressive rendering (a draft first, then full quality).
-- **Android and iOS first.** They are the reference platforms for quality and testing; Windows and macOS follow.
+- **Every platform from the start.** Android, iOS, macOS and Windows are supported from 1.0.0; Android and iOS are the reference platforms for quality and testing, and desktop input (mouse, wheel, keyboard) is refined in 1.2.0.
 
 Version 1.x is a **viewer**: opening, scrolling, zooming, navigating, thumbnails, password-protected documents. Annotations, signatures and form filling are out of scope, but an overlay layer is already part of the design so they can be built on it later.
 
@@ -26,7 +26,7 @@ Register the viewer in `MauiProgram.cs`:
 ```csharp
 builder
     .UseMauiApp<App>()
-    .UseMafesoftPdfViewer();
+    .UsePdfViewer();
 ```
 
 ### Level 1: one line
@@ -105,7 +105,7 @@ For fully custom layouts there is also a separate control: `<pdf:PdfThumbnails V
 | Password | Android 15+ | yes | yes | yes |
 | Text and search | Android 15+ | yes | yes | alternative renderer |
 | Test priority | high | high | medium | medium |
-| Available from | 1.0.0 | 1.0.0 | 1.2.0 | 1.2.0 |
+| Available from | 1.0.0 | 1.0.0 | 1.0.0 | 1.0.0 |
 
 All renderers are part of the operating system: none adds a dependency. See [docs/platforms.md](docs/platforms.md) for the details.
 
@@ -125,20 +125,20 @@ The project uses the short name `PdfViewer`; the assembly, root namespace and Nu
 PdfViewer/
 ├── PdfViewer.slnx
 ├── src/
-│   └── PdfViewer/                 # the library (net10.0, Android, iOS)
+│   └── PdfViewer/                 # the library (net10.0, Android, iOS, Mac Catalyst, Windows)
 │       ├── Controls/              # PdfViewer, PdfThumbnails, enums, event args
 │       ├── Layout/                # Viewport: page positions from page sizes
-│       ├── Rendering/             # IPdfPageRenderer, RenderScheduler
+│       ├── Rendering/             # IPdfPageRenderer, RenderScheduler, PDFKit renderer (iOS + Mac Catalyst)
 │       ├── Caching/               # PageCache (LRU, memory limit)
 │       ├── Sources/               # PdfSource, DocumentLoader, IPdfSourceResolver
 │       ├── Gestures/              # pinch, pan, double tap, inertia
 │       ├── Overlays/              # IPdfPageOverlay
-│       ├── Hosting/               # UseMafesoftPdfViewer(), PdfViewerOptions
-│       └── Platforms/             # Android and iOS renderers
+│       ├── Hosting/               # UsePdfViewer(), PdfViewerOptions
+│       └── Platforms/             # Android and Windows renderers
 ├── tests/
 │   └── PdfViewer.Tests/           # layout, sources, control (unit tests)
 ├── samples/
-│   └── PdfViewer.Sample/          # .NET MAUI app (Android, iOS)
+│   └── PdfViewer.Sample/          # .NET MAUI app (Android, iOS, macOS, Windows)
 ├── assets/test-pdfs/              # test documents
 └── docs/
 ```
@@ -155,13 +155,15 @@ dotnet build PdfViewer.slnx
 dotnet test  PdfViewer.slnx
 ```
 
+The Windows target builds only on Windows; iOS and Mac Catalyst build on Windows and macOS, and need a Mac to run.
+
 ## Roadmap
 
 | Version | Scope |
 |---|---|
-| 1.0.0 | Android and iOS: open from file and asset, virtualized vertical scrolling, pinch zoom, double tap |
+| 1.0.0 | Android, iOS, macOS and Windows renderers: open from file and asset, virtualized vertical scrolling, pinch zoom, double tap |
 | 1.1.0 | Every source (stream, URL, bytes), memory-capped cache, progressive rendering, `CurrentPage` binding |
-| 1.2.0 | Windows and macOS: renderers, mouse, wheel, keyboard |
+| 1.2.0 | Desktop input on macOS and Windows: mouse wheel, trackpad zoom, Ctrl+wheel, keyboard shortcuts |
 | 1.3.0 | Thumbnails button and panel (Top/Left/Right/Bottom), `PdfThumbnails`, night mode, passwords, horizontal and single-page scroll modes |
 | 1.4.0 | Overlays; text search on iOS, macOS and Android 15+ |
 | Later | Tiled rendering for very high zoom, alternative cross-platform renderer, annotations, form filling |

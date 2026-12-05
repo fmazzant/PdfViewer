@@ -1,6 +1,6 @@
 # API reference
 
-All public types are in the `Mafesoft.Maui.PdfViewer` namespace and in the XAML namespace `http://mafesoft.com/maui/pdfviewer`. `UseMafesoftPdfViewer()` is in `Microsoft.Maui.Hosting`, next to `UseMauiApp`.
+All public types are in the `Mafesoft.Maui.PdfViewer` namespace and in the XAML namespace `http://mafesoft.com/maui/pdfviewer`. `UsePdfViewer()` is in `Microsoft.Maui.Hosting`, next to `UseMauiApp`.
 
 ## PdfViewer
 

@@ -4,7 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Mafesoft.Maui.PdfViewer;
 
 /// <summary>
-/// Optional settings of the viewer, used inside <c>UseMafesoftPdfViewer(o =&gt; ...)</c>.
+/// Optional settings of the viewer, used inside <c>UsePdfViewer(o =&gt; ...)</c>.
 /// Every setting has a default that suits most apps.
 /// </summary>
 public sealed class PdfViewerOptions

@@ -1,6 +1,6 @@
 # Platforms
 
-Every renderer is part of the operating system: none adds a native library to the app. Android and iOS are the reference platforms for quality and testing.
+Every renderer is part of the operating system: none adds a native library to the app. Every platform is supported from 1.0.0; Android and iOS are the reference platforms for quality and testing.
 
 | Feature | Android | iOS | macOS | Windows |
 |---|---|---|---|---|
@@ -8,7 +8,7 @@ Every renderer is part of the operating system: none adds a native library to th
 | Password | Android 15+ | yes | yes | yes |
 | Text and search | Android 15+ | yes | yes | alternative renderer |
 | Test priority | high | high | medium | medium |
-| Available from | 1.0.0 | 1.0.0 | 1.2.0 | 1.2.0 |
+| Available from | 1.0.0 | 1.0.0 | 1.0.0 | 1.0.0 |
 
 ## Android (reference)
 
@@ -24,10 +24,10 @@ Every renderer is part of the operating system: none adds a native library to th
 - When the system reports low memory, the cache is emptied except for the visible pages.
 - PDFKit handles passwords and text natively: it is the platform where search arrives first.
 
-## macOS (Mac Catalyst, from 1.2.0)
+## macOS (Mac Catalyst)
 
-Same PDFKit renderer as iOS: the code is almost entirely shared. Desktop input to add: mouse wheel, trackpad zoom, keyboard shortcuts.
+Same PDFKit renderer as iOS: the code is shared (`Rendering/Apple`). Desktop input arrives in 1.2.0: mouse wheel, trackpad zoom, keyboard shortcuts.
 
-## Windows (from 1.2.0)
+## Windows
 
-`Windows.Data.Pdf` loads the document from a file or a stream (passwords supported) and renders a page into a stream at a given width. It does not expose the text, so search on Windows needs an [alternative renderer](extending.md#custom-renderer). Desktop input to add: mouse wheel, Ctrl+wheel to zoom, keyboard.
+`Windows.Data.Pdf` loads the document from a file or a stream (passwords supported) and renders a page into a stream at a given width. It does not expose the text, so search on Windows needs an [alternative renderer](extending.md#custom-renderer). Desktop input arrives in 1.2.0: mouse wheel, Ctrl+wheel to zoom, keyboard.

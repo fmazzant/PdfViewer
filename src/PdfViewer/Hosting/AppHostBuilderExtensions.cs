@@ -16,10 +16,10 @@ public static class AppHostBuilderExtensions
     /// <code>
     /// builder
     ///     .UseMauiApp&lt;App&gt;()
-    ///     .UseMafesoftPdfViewer();
+    ///     .UsePdfViewer();
     /// </code>
     /// </example>
-    public static MauiAppBuilder UseMafesoftPdfViewer(this MauiAppBuilder builder, Action<PdfViewerOptions>? configure = null)
+    public static MauiAppBuilder UsePdfViewer(this MauiAppBuilder builder, Action<PdfViewerOptions>? configure = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
 
@@ -28,9 +28,11 @@ public static class AppHostBuilderExtensions
         builder.Services.TryAddSingleton(options);
 
 #if ANDROID
-        builder.Services.TryAddTransient<IPdfPageRenderer, Mafesoft.Maui.PdfViewer.Platforms.Android.AndroidPdfRenderer>();
-#elif IOS
-        builder.Services.TryAddTransient<IPdfPageRenderer, Mafesoft.Maui.PdfViewer.Platforms.iOS.PdfKitRenderer>();
+        builder.Services.TryAddTransient<IPdfPageRenderer, Mafesoft.Maui.PdfViewer.Platforms.AndroidPdfRenderer>();
+#elif IOS || MACCATALYST
+        builder.Services.TryAddTransient<IPdfPageRenderer, Mafesoft.Maui.PdfViewer.Platforms.PdfKitRenderer>();
+#elif WINDOWS
+        builder.Services.TryAddTransient<IPdfPageRenderer, Mafesoft.Maui.PdfViewer.Platforms.WindowsPdfRenderer>();
 #endif
 
         return builder;

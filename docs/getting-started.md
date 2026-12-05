@@ -7,13 +7,13 @@ Add the `Mafesoft.Maui.PdfViewer` package and register the viewer in `MauiProgra
 ```csharp
 builder
     .UseMauiApp<App>()
-    .UseMafesoftPdfViewer();
+    .UsePdfViewer();
 ```
 
-`UseMafesoftPdfViewer()` registers the renderer of the current platform. Every option is optional:
+`UsePdfViewer()` registers the renderer of the current platform. Every option is optional:
 
 ```csharp
-builder.UseMafesoftPdfViewer(o =>
+builder.UsePdfViewer(o =>
 {
     o.CacheMemoryLimit = 64 * 1024 * 1024;   // default: computed from the memory available to the app
     o.MaxRenderSize = 4096;                  // longest side of a rendered page, in pixels

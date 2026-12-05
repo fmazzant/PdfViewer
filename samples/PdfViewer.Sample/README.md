@@ -1,6 +1,6 @@
 # PdfViewer.Sample
 
-A .NET MAUI app for Android and iOS that shows `Resources/Raw/sample.pdf` with `<pdf:PdfViewer Source="sample.pdf" />`.
+A .NET MAUI app for Android, iOS, macOS and Windows that shows `Resources/Raw/sample.pdf` with `<pdf:PdfViewer Source="sample.pdf" />`.
 
 It grows with the roadmap into a gallery of use cases: every source type, binding, thumbnails on each side, night mode, password-protected documents and overlays.
 
@@ -10,7 +10,8 @@ It grows with the roadmap into a gallery of use cases: every source type, bindin
 ## Run it
 
 ```bash
-dotnet build samples/PdfViewer.Sample -t:Run -f net10.0-android
+dotnet build samples/PdfViewer.Sample -t:Run -f net10.0-android                  # on a running emulator or device
+dotnet build samples/PdfViewer.Sample -t:Run -f net10.0-windows10.0.19041.0      # on Windows
+dotnet build samples/PdfViewer.Sample -t:Run -f net10.0-ios                      # on a Mac, or from Windows with a paired Mac
+dotnet build samples/PdfViewer.Sample -t:Run -f net10.0-maccatalyst              # on a Mac
 ```
-
-iOS needs a Mac, or Visual Studio paired with one.
