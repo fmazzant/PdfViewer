@@ -101,6 +101,7 @@ For fully custom layouts there is also a separate control: `<pdf:PdfThumbnails V
 | Feature | Android | iOS | macOS | Windows |
 |---|---|---|---|---|
 | Renderer | `PdfRenderer` | PDFKit | PDFKit (Mac Catalyst) | `Windows.Data.Pdf` |
+| Minimum version | Android 5.0 (API 21) | iOS 15 | macOS via Mac Catalyst 15 | Windows 10 1809 |
 | Page rendering | yes | yes | yes | yes |
 | Password | Android 15+ | yes | yes | yes |
 | Text and search | Android 15+ | yes | yes | alternative renderer |

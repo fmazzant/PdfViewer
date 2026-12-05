@@ -15,3 +15,5 @@ dotnet build samples/PdfViewer.Sample -t:Run -f net10.0-windows10.0.19041.0     
 dotnet build samples/PdfViewer.Sample -t:Run -f net10.0-ios                      # on a Mac, or from Windows with a paired Mac
 dotnet build samples/PdfViewer.Sample -t:Run -f net10.0-maccatalyst              # on a Mac
 ```
+
+The viewer's options and events are described in [Getting started](../../docs/getting-started.md) and in the [API reference](../../docs/api.md).

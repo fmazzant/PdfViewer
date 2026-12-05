@@ -4,6 +4,7 @@ Every renderer is part of the operating system: none adds a native library to th
 
 | Feature | Android | iOS | macOS | Windows |
 |---|---|---|---|---|
+| Minimum version | Android 5.0 (API 21) | iOS 15 | Mac Catalyst 15 | Windows 10 1809 |
 | Page rendering | yes | yes | yes | yes |
 | Password | Android 15+ | yes | yes | yes |
 | Text and search | Android 15+ | yes | yes | alternative renderer |
