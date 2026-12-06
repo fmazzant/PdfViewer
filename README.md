@@ -78,11 +78,11 @@ The whole public API is declared from 1.0.0, so the later versions fill it in wi
 | Virtualized scrolling | The layout from the page sizes alone, only the visible pages in memory | 1.0.0 |
 | Gestures | Pinch zoom, double tap, pan with inertia | 1.0.0 |
 | Night mode | Inverted page colors and a dark background, applied while drawing | 1.0.0 |
+| Thumbnails | The built-in button and panel on any side, and the `PdfThumbnails` control | 1.0.0 |
 | Every source | Streams, URLs with progress and cancellation, bytes | 1.1.0 |
 | Memory-capped cache, progressive rendering | A draft first, then the full resolution for the screen density | 1.1.0 |
 | `CurrentPage` binding | Two-way, with `PageChanged` | 1.1.0 |
 | Desktop input | Mouse wheel, trackpad zoom, Ctrl+wheel, keyboard shortcuts on macOS and Windows | 1.2.0 |
-| Thumbnails | The built-in button and panel on any side, and the `PdfThumbnails` control | 1.3.0 |
 | Passwords, scroll modes | `PasswordRequested`, horizontal and single-page scrolling | 1.3.0 |
 | Overlays and text search | Layers drawn on the pages; search on iOS, macOS and Android 15+ | 1.4.0 |
 
