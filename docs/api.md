@@ -20,9 +20,9 @@ All of them are bindable.
 | `FitMode` | `PdfFitMode` | `Width` | `Width` (the page fills the width), `Page` (the whole page is visible) |
 | `PageSpacing` | `double` | 8 | Space between pages |
 | `NightMode` | `bool` | false | Inverted page colors and a dark background, for reading in the dark. Applied while drawing, without rendering again; overlays keep their colors |
-| `ShowThumbnailsButton` | `bool` | true | Shows the button that opens the thumbnails panel |
+| `ShowThumbnailsButton` | `bool` | true | Shows the round button that opens and closes the thumbnails panel, once a document is open. Without it the app opens the panel, which then sits beside the pages on every device and stays open after a choice |
 | `ThumbnailsPosition` | `PdfThumbnailsPosition` | `Bottom` | `Top`, `Left`, `Right`, `Bottom`: where the panel opens |
-| `IsThumbnailsOpen` | `bool` | false | Whether the panel is open. Two-way, so the app can open and close it |
+| `IsThumbnailsOpen` | `bool` | false | Whether the panel is open. Two-way, so the app can open and close it. On phones, with the button, the panel covers the pages and closes after a choice; elsewhere it sits beside them. `ShowThumbnailsButton="False"` with `IsThumbnailsOpen="True"` keeps the thumbnails always visible |
 | `ThumbnailSize` | `double` | NaN | Width of the thumbnails; NaN means 96 on phones, 128 on tablets and desktops |
 | `IsLoading` | `bool` | false | Read-only. True while loading or downloading |
 | `Overlays` | `IList<IPdfPageOverlay>` | empty | Layers drawn on top of the pages, see [overlays](extending.md#overlays) |
@@ -61,6 +61,8 @@ The thumbnails of a viewer as a separate control, for layouts the built-in panel
 |---|---|---|---|
 | `Viewer` | `PdfViewer` | null | The viewer whose pages are shown |
 | `Orientation` | `ScrollOrientation` | `Horizontal` | Scroll direction of the strip |
+
+It highlights the current page, keeps it in view and goes to the page you tap. The width of the thumbnails and night mode are the viewer's (`ThumbnailSize`, `NightMode`).
 
 ## PdfSource
 

@@ -71,19 +71,23 @@ public class PdfViewer : ContentView
 
     /// <summary>Bindable property for <see cref="ShowThumbnailsButton"/>.</summary>
     public static readonly BindableProperty ShowThumbnailsButtonProperty = BindableProperty.Create(
-        nameof(ShowThumbnailsButton), typeof(bool), typeof(PdfViewer), true);
+        nameof(ShowThumbnailsButton), typeof(bool), typeof(PdfViewer), true,
+        propertyChanged: static (b, _, _) => ((PdfViewer)b).ApplyPanelLayout());
 
     /// <summary>Bindable property for <see cref="ThumbnailsPosition"/>.</summary>
     public static readonly BindableProperty ThumbnailsPositionProperty = BindableProperty.Create(
-        nameof(ThumbnailsPosition), typeof(PdfThumbnailsPosition), typeof(PdfViewer), PdfThumbnailsPosition.Bottom);
+        nameof(ThumbnailsPosition), typeof(PdfThumbnailsPosition), typeof(PdfViewer), PdfThumbnailsPosition.Bottom,
+        propertyChanged: static (b, _, _) => ((PdfViewer)b).ApplyPanelLayout());
 
     /// <summary>Bindable property for <see cref="IsThumbnailsOpen"/>.</summary>
     public static readonly BindableProperty IsThumbnailsOpenProperty = BindableProperty.Create(
-        nameof(IsThumbnailsOpen), typeof(bool), typeof(PdfViewer), false, BindingMode.TwoWay);
+        nameof(IsThumbnailsOpen), typeof(bool), typeof(PdfViewer), false, BindingMode.TwoWay,
+        propertyChanged: static (b, _, _) => ((PdfViewer)b).ApplyPanelLayout());
 
     /// <summary>Bindable property for <see cref="ThumbnailSize"/>.</summary>
     public static readonly BindableProperty ThumbnailSizeProperty = BindableProperty.Create(
-        nameof(ThumbnailSize), typeof(double), typeof(PdfViewer), double.NaN);
+        nameof(ThumbnailSize), typeof(double), typeof(PdfViewer), double.NaN,
+        propertyChanged: static (b, _, _) => ((PdfViewer)b).ApplyPanelLayout());
 
     private static readonly BindablePropertyKey IsLoadingPropertyKey = BindableProperty.CreateReadOnly(
         nameof(IsLoading), typeof(bool), typeof(PdfViewer), false);
@@ -95,7 +99,11 @@ public class PdfViewer : ContentView
     private readonly GraphicsView _canvas;
     private readonly ScrollView _scroll;
     private readonly BoxView _extent;
+    private readonly Grid _pagesArea;
+    private readonly PdfThumbnails _panel;
+    private readonly GraphicsView _button;
     private readonly IDispatcher? _dispatcher;
+    private bool? _isPhone;
 
     private DocumentSession? _session;
     private PageImageSet? _images;
@@ -138,7 +146,7 @@ public class PdfViewer : ContentView
         var doubleTap = new TapGestureRecognizer { NumberOfTapsRequired = 2 };
         doubleTap.Tapped += (_, e) =>
         {
-            if (e.GetPosition(this) is { } position)
+            if (e.GetPosition(_pagesArea) is { } position)
             {
                 OnDoubleTapped(position);
             }
@@ -149,10 +157,31 @@ public class PdfViewer : ContentView
         // Both directions: zoomed in, a page is wider and taller than the viewer.
         _scroll = new ScrollView { Content = _extent, Orientation = ScrollOrientation.Both };
         _scroll.Scrolled += (_, e) => OnScrolled(new Point(e.ScrollX, e.ScrollY));
-        Content = new Grid { Children = { _canvas, _scroll } };
+        _pagesArea = new Grid { Children = { _canvas, _scroll } };
+
+        // The built-in thumbnails: the same control an app can place itself, opened by a round button in a corner.
+        _panel = new PdfThumbnails { IsVisible = false };
+        _panel.PageTapped += (_, _) => OnThumbnailTapped();
+        _button = new GraphicsView
+        {
+            Drawable = new ThumbnailsButtonDrawable(),
+            WidthRequest = ThumbnailsButtonDrawable.Size,
+            HeightRequest = ThumbnailsButtonDrawable.Size,
+            IsVisible = false,
+        };
+        var toggle = new TapGestureRecognizer();
+        toggle.Tapped += (_, _) => IsThumbnailsOpen = !IsThumbnailsOpen;
+        _button.GestureRecognizers.Add(toggle);
+        SemanticProperties.SetDescription(_button, "Page thumbnails");
+        SemanticProperties.SetHint(_button, "Opens and closes the page thumbnails");
+
+        Content = new Grid { Children = { _pagesArea, _panel, _button } };
 
         _drawable.Overlays = Overlays;
         ((INotifyCollectionChanged)Overlays).CollectionChanged += (_, _) => _canvas.Invalidate();
+
+        _panel.Viewer = this;
+        ApplyPanelLayout();
     }
 
     /// <summary>The document to show. Accepts a string: a path, the name of an app asset or a URL.</summary>
@@ -348,7 +377,7 @@ public class PdfViewer : ContentView
     /// <summary>Zooms around the point of a pinch or a double tap, or around the center of the viewer.</summary>
     private void OnZoomChanged(double oldZoom, double newZoom)
     {
-        var anchor = _zoomAnchor ?? new Point(Width / 2, Height / 2);
+        var anchor = _zoomAnchor ?? new Point(PagesSize.Width / 2, PagesSize.Height / 2);
         _zoomAnchor = null;
 
         if (PageLayout is not { } layout)
@@ -398,7 +427,7 @@ public class PdfViewer : ContentView
 
         _pinching = true;
         _pinchScale = 1;
-        _pinchAnchor = new Point(Width / 2, Height / 2);
+        _pinchAnchor = new Point(PagesSize.Width / 2, PagesSize.Height / 2);
     }
 
     /// <summary>A pinch moves.</summary>
@@ -493,6 +522,46 @@ public class PdfViewer : ContentView
     /// <summary>What draws the pages.</summary>
     internal PageDrawable Drawable => _drawable;
 
+    /// <summary>Raised when a document is opened or closed: <see cref="Session"/> changed.</summary>
+    internal event EventHandler? SessionChanged;
+
+    /// <summary>The built-in thumbnails panel.</summary>
+    internal PdfThumbnails ThumbnailsPanel => _panel;
+
+    /// <summary>The button that opens and closes the panel.</summary>
+    internal View ThumbnailsButton => _button;
+
+    /// <summary>
+    /// The area of the pages: the viewer, less the thumbnails panel when it sits beside the pages.
+    /// </summary>
+    internal Size PagesSize => new(
+        Math.Max(0, Width - _pagesArea.Margin.Left - _pagesArea.Margin.Right),
+        Math.Max(0, Height - _pagesArea.Margin.Top - _pagesArea.Margin.Bottom));
+
+    /// <summary>True on phones, where the panel covers the pages. Tests set it.</summary>
+    internal bool IsPhone
+    {
+        get => _isPhone ??= ReadIsPhone();
+        set
+        {
+            _isPhone = value;
+            ApplyPanelLayout();
+        }
+    }
+
+    /// <summary>The width of the thumbnails: <see cref="ThumbnailSize"/>, or 96 on phones and 128 elsewhere.</summary>
+    internal double ResolvedThumbnailSize
+        => double.IsFinite(ThumbnailSize) && ThumbnailSize > 0 ? ThumbnailSize : IsPhone ? 96 : 128;
+
+    /// <summary>
+    /// Whether the open panel sits beside the pages rather than over them: always on tablets and desktops, and on
+    /// phones too when there is no button, since an app that keeps the panel open wants the pages beside it.
+    /// </summary>
+    internal bool IsPanelDocked => !IsPhone || !ShowThumbnailsButton;
+
+    /// <summary>Runs an action on the UI thread; images arrive on the render worker.</summary>
+    internal void PostToUi(Action action) => Post(action);
+
     /// <summary>The scroll offset of the native scroll view, at <see cref="Zoom"/>.</summary>
     internal Point ScrollOffset => _scrollOffset;
 
@@ -521,7 +590,7 @@ public class PdfViewer : ContentView
     protected override void OnSizeAllocated(double width, double height)
     {
         base.OnSizeAllocated(width, height);
-        UpdateLayout();
+        ApplyPanelLayout();
     }
 
     /// <inheritdoc />
@@ -608,7 +677,8 @@ public class PdfViewer : ContentView
             _scrollTarget = null;
             SetScrollOffset(Point.Zero);
             SetCurrentPageFromViewer(1);
-            UpdateLayout();
+            ApplyPanelLayout();
+            SessionChanged?.Invoke(this, EventArgs.Empty);
 
             RaiseDocumentLoaded(session.Info);
         }
@@ -679,9 +749,10 @@ public class PdfViewer : ContentView
             PageCount = 0;
             var previous = _closing;
             _closing = CloseAsync(previous, session);
+            SessionChanged?.Invoke(this, EventArgs.Empty);
         }
 
-        UpdateLayout();
+        ApplyPanelLayout();
     }
 
     private static async Task CloseAsync(Task previous, DocumentSession session)
@@ -704,8 +775,9 @@ public class PdfViewer : ContentView
     private void UpdateLayout()
     {
         var previous = PageLayout;
-        var layout = _session is { } session && Width > 0 && Height > 0
-            ? Viewport.Create(session.PageSizes, new Size(Width, Height), PageSpacing, ScrollMode, FitMode)
+        var pages = PagesSize;
+        var layout = _session is { } session && pages.Width > 0 && pages.Height > 0
+            ? Viewport.Create(session.PageSizes, pages, PageSpacing, ScrollMode, FitMode)
             : null;
 
         if (previous is not null && layout is not null && layout.SameAs(previous))
@@ -938,6 +1010,83 @@ public class PdfViewer : ContentView
         finally
         {
             _settingPageFromViewer = false;
+        }
+    }
+
+    /// <summary>
+    /// Places the thumbnails panel and its button for the position, the size and whether the panel is open, then
+    /// lays the pages out in the room left to them.
+    /// </summary>
+    private void ApplyPanelLayout()
+    {
+        if (_panel is null)
+        {
+            // Called by a property set before the constructor ended.
+            return;
+        }
+
+        var position = ThumbnailsPosition;
+        var horizontal = position is PdfThumbnailsPosition.Top or PdfThumbnailsPosition.Bottom;
+        var thickness = PdfThumbnails.Thickness(ResolvedThumbnailSize, horizontal);
+        var hasDocument = _session is not null;
+        var open = IsThumbnailsOpen && hasDocument;
+        var docked = open && IsPanelDocked;
+
+        Thickness Side(double value) => position switch
+        {
+            PdfThumbnailsPosition.Top => new Thickness(0, value, 0, 0),
+            PdfThumbnailsPosition.Left => new Thickness(value, 0, 0, 0),
+            PdfThumbnailsPosition.Right => new Thickness(0, 0, value, 0),
+            _ => new Thickness(0, 0, 0, value),
+        };
+
+        _panel.Orientation = horizontal ? ScrollOrientation.Horizontal : ScrollOrientation.Vertical;
+        _panel.HorizontalOptions = position switch
+        {
+            PdfThumbnailsPosition.Left => LayoutOptions.Start,
+            PdfThumbnailsPosition.Right => LayoutOptions.End,
+            _ => LayoutOptions.Fill,
+        };
+        _panel.VerticalOptions = position switch
+        {
+            PdfThumbnailsPosition.Top => LayoutOptions.Start,
+            PdfThumbnailsPosition.Bottom => LayoutOptions.End,
+            _ => LayoutOptions.Fill,
+        };
+        _panel.WidthRequest = horizontal ? -1 : thickness;
+        _panel.HeightRequest = horizontal ? thickness : -1;
+        _panel.IsVisible = open;
+        _pagesArea.Margin = docked ? Side(thickness) : new Thickness(0);
+
+        // The button sits in a corner on the side of the panel, and moves out of its way when it is open.
+        const double margin = 12;
+        _button.IsVisible = ShowThumbnailsButton && hasDocument;
+        _button.HorizontalOptions = position == PdfThumbnailsPosition.Left ? LayoutOptions.Start : LayoutOptions.End;
+        _button.VerticalOptions = position == PdfThumbnailsPosition.Top ? LayoutOptions.Start : LayoutOptions.End;
+        var shift = Side(open ? thickness : 0);
+        _button.Margin = new Thickness(margin + shift.Left, margin + shift.Top, margin + shift.Right, margin + shift.Bottom);
+
+        UpdateLayout();
+    }
+
+    /// <summary>A thumbnail was chosen: a panel over the pages makes way for them, as long as the button can bring it back.</summary>
+    private void OnThumbnailTapped()
+    {
+        if (!IsPanelDocked)
+        {
+            IsThumbnailsOpen = false;
+        }
+    }
+
+    private static bool ReadIsPhone()
+    {
+        try
+        {
+            return DeviceInfo.Current.Idiom == DeviceIdiom.Phone;
+        }
+        catch (Exception exception) when (exception is NotImplementedException or InvalidOperationException)
+        {
+            return false;
         }
     }
 

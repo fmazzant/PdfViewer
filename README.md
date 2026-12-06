@@ -169,8 +169,10 @@ which side the panel opens.
 | `Top`, `Bottom` (default) | Horizontal strip | Phones held upright |
 | `Left`, `Right` | Vertical column | Tablets and desktops |
 
-On phones the panel covers the page and closes after a choice; on tablets and desktops it sits beside the page and
-stays open. Thumbnails share the viewer's render queue at a lower priority than the visible pages, so even with
+The panel is closed until the button, or the app through `IsThumbnailsOpen`, opens it. On phones it covers the page
+and closes after a choice; on tablets and desktops it sits beside the page and stays open. Without the button the
+app is in charge: the panel sits beside the page on every device and stays open, which is how you keep the
+thumbnails always visible. Thumbnails share the viewer's render queue at a lower priority than the visible pages, so even with
 1,000 pages the panel opens immediately and fills in as you scroll.
 
 ```xml
@@ -181,6 +183,12 @@ stays open. Thumbnails share the viewer's render queue at a lower priority than 
 <pdf:PdfViewer Source="manual.pdf"
                ShowThumbnailsButton="False"
                IsThumbnailsOpen="{Binding ShowThumbnails}" />
+
+<!-- Always visible -->
+<pdf:PdfViewer Source="manual.pdf"
+               ShowThumbnailsButton="False"
+               IsThumbnailsOpen="True"
+               ThumbnailsPosition="Left" />
 ```
 
 For fully custom layouts there is also a separate control: `<pdf:PdfThumbnails Viewer="{x:Reference Viewer}" />`.

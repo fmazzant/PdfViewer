@@ -44,8 +44,17 @@ internal sealed class PageDrawable : IDrawable
     /// <summary>The color around the pages by day.</summary>
     public Color Background { get; set; } = DayBackground;
 
+    /// <summary>The color around the pages at night.</summary>
+    public Color NightBackgroundColor { get; set; } = NightBackground;
+
     /// <summary>Inverts the colors of the pages and darkens the space around them.</summary>
     public bool NightMode { get; set; }
+
+    /// <summary>The page drawn with a frame around it, such as the current page among the thumbnails; -1 for none.</summary>
+    public int HighlightedPage { get; set; } = -1;
+
+    /// <summary>The color of the frame around <see cref="HighlightedPage"/>.</summary>
+    public Color HighlightColor { get; set; } = Color.FromArgb("#1E88E5");
 
     /// <summary>The layers drawn over each page.</summary>
     public IEnumerable<IPdfPageOverlay> Overlays { get; set; } = [];
@@ -83,7 +92,7 @@ internal sealed class PageDrawable : IDrawable
     /// <inheritdoc />
     public void Draw(ICanvas canvas, RectF dirtyRect)
     {
-        canvas.FillColor = NightMode ? NightBackground : Background;
+        canvas.FillColor = NightMode ? NightBackgroundColor : Background;
         canvas.FillRectangle(dirtyRect);
 
         if (Layout is not { } layout)
@@ -127,9 +136,18 @@ internal sealed class PageDrawable : IDrawable
             canvas.FillRectangle(x, y, width, height);
         }
 
-        canvas.StrokeColor = NightMode ? NightBorder : DayBorder;
-        canvas.StrokeSize = 1;
-        canvas.DrawRectangle(x, y, width, height);
+        if (pageIndex == HighlightedPage)
+        {
+            canvas.StrokeColor = HighlightColor;
+            canvas.StrokeSize = 3;
+            canvas.DrawRectangle(x - 2.5f, y - 2.5f, width + 5, height + 5);
+        }
+        else
+        {
+            canvas.StrokeColor = NightMode ? NightBorder : DayBorder;
+            canvas.StrokeSize = 1;
+            canvas.DrawRectangle(x, y, width, height);
+        }
 
         if (pageIndex < PageSizes.Count && PageSizes[pageIndex] is { Width: > 0, Height: > 0 } pageSize)
         {
