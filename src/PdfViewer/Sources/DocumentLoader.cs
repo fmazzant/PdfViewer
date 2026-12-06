@@ -1,23 +1,31 @@
+using System.Net;
 using System.Security.Cryptography;
 
 namespace Mafesoft.Maui.PdfViewer.Sources;
 
 /// <summary>
 /// Normalizes any <see cref="PdfSource"/> into a local seekable file (the Android renderer requires one).
-/// The custom resolvers come first, in registration order; then the built-in sources: files and app assets.
-/// Streams, URLs and bytes arrive in 1.1.0.
+/// The custom resolvers come first, in registration order; then the built-in sources: files, app assets, streams,
+/// URLs and bytes.
 /// </summary>
 /// <remarks>
-/// An app asset is not a file on every platform (on Android it is packed, often compressed, in the APK), so it is
-/// copied to <c>{CacheDirectory}/PdfViewer/documents</c>, named by the SHA-256 of its content: the same document is
-/// copied once and reused, a changed one gets a new file, and a file already open by another viewer is never
-/// overwritten.
+/// Everything that is not already a file on the device (an app asset, packed in the APK on Android; a stream; a
+/// download; bytes) is copied to <c>{CacheDirectory}/PdfViewer/documents</c>, named by the SHA-256 of its content:
+/// the same document is stored once and reused, a changed one gets a new file, and a file already open by another
+/// viewer is never overwritten. A stream on a file is opened in place.
 /// </remarks>
 internal sealed class DocumentLoader(IEnumerable<IPdfSourceResolver> resolvers, IAppFileSystem fileSystem)
 {
     private const int BufferSize = 81920;
 
+    // One client for the whole app, as HttpClient is meant to be used; its own, so that the headers and the base
+    // address of an HttpClient the app registers never reach the address of a document.
+    private static readonly HttpClient SharedHttp = new() { Timeout = TimeSpan.FromMinutes(5) };
+
     private readonly IPdfSourceResolver[] _resolvers = resolvers.ToArray();
+
+    /// <summary>Downloads the URL sources. Tests replace it.</summary>
+    internal HttpClient Http { get; init; } = SharedHttp;
 
     /// <summary>Custom resolvers first, in registration order; built-in sources afterwards.</summary>
     public IReadOnlyList<IPdfSourceResolver> Resolvers => _resolvers;
@@ -44,9 +52,12 @@ internal sealed class DocumentLoader(IEnumerable<IPdfSourceResolver> resolvers, 
         {
             FilePdfSource file => ResolveFile(file),
             AssetPdfSource asset => await ResolveAssetAsync(asset, progress, cancellationToken).ConfigureAwait(false),
+            BytesPdfSource bytes => await ResolveBytesAsync(bytes, progress, cancellationToken).ConfigureAwait(false),
+            StreamPdfSource stream => await ResolveStreamAsync(stream, progress, cancellationToken).ConfigureAwait(false),
+            UriPdfSource uri => await DownloadAsync(uri, progress, cancellationToken).ConfigureAwait(false),
             _ => throw new PdfLoadException(
                 PdfLoadFailedReason.NotSupported,
-                $"{source.GetType().Name} arrives in 1.1.0: register an IPdfSourceResolver to open it now."),
+                $"{source.GetType().Name} is not a source the viewer knows: register an IPdfSourceResolver for it."),
         };
     }
 
@@ -112,8 +123,99 @@ internal sealed class DocumentLoader(IEnumerable<IPdfSourceResolver> resolvers, 
         }
     }
 
+    private async ValueTask<string> ResolveBytesAsync(BytesPdfSource source, IProgress<double>? progress, CancellationToken cancellationToken)
+    {
+        using var content = new MemoryStream(source.Bytes, writable: false);
+        var path = await CopyToCacheAsync(content, cancellationToken).ConfigureAwait(false);
+        progress?.Report(1);
+        return path;
+    }
+
+    private async ValueTask<string> ResolveStreamAsync(StreamPdfSource source, IProgress<double>? progress, CancellationToken cancellationToken)
+    {
+        Stream stream;
+        try
+        {
+            stream = await source.OpenStream(cancellationToken).ConfigureAwait(false)
+                ?? throw new PdfLoadException(PdfLoadFailedReason.NotFound, "The stream of the document is null.");
+        }
+        catch (Exception exception) when (exception is not (PdfLoadException or OperationCanceledException))
+        {
+            var reason = exception is HttpRequestException ? PdfLoadFailedReason.Network : PdfLoadFailedReason.NotFound;
+            throw new PdfLoadException(reason, $"The stream of the document cannot be opened: {exception.Message}", exception);
+        }
+
+        await using (stream.ConfigureAwait(false))
+        {
+            // A stream on a file of the device: the renderer opens the file itself, no copy needed.
+            if (stream is FileStream { CanSeek: true } file && File.Exists(file.Name))
+            {
+                progress?.Report(1);
+                return Path.GetFullPath(file.Name);
+            }
+
+            var length = stream.CanSeek ? stream.Length - stream.Position : (long?)null;
+            var path = await CopyToCacheAsync(stream, cancellationToken, length, progress).ConfigureAwait(false);
+            progress?.Report(1);
+            return path;
+        }
+    }
+
+    private async ValueTask<string> DownloadAsync(UriPdfSource source, IProgress<double>? progress, CancellationToken cancellationToken)
+    {
+        HttpResponseMessage response;
+        try
+        {
+            // Headers first: the body is streamed to the cache, so a large document never sits in memory.
+            response = await Http.GetAsync(source.Uri, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        }
+        catch (HttpRequestException exception)
+        {
+            throw new PdfLoadException(PdfLoadFailedReason.Network, $"{source.Uri} cannot be downloaded: {exception.Message}", exception);
+        }
+        catch (TaskCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new PdfLoadException(PdfLoadFailedReason.Network, $"{source.Uri} did not answer in time.", exception);
+        }
+
+        using (response)
+        {
+            if (!response.IsSuccessStatusCode)
+            {
+                var reason = response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone
+                    ? PdfLoadFailedReason.NotFound
+                    : PdfLoadFailedReason.Network;
+                throw new PdfLoadException(reason, $"{source.Uri} answered {(int)response.StatusCode} {response.ReasonPhrase}.");
+            }
+
+            try
+            {
+                var body = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+                await using (body.ConfigureAwait(false))
+                {
+                    var path = await CopyToCacheAsync(body, cancellationToken, response.Content.Headers.ContentLength, progress).ConfigureAwait(false);
+                    progress?.Report(1);
+                    return path;
+                }
+            }
+            catch (Exception exception) when (exception is HttpRequestException or IOException && !cancellationToken.IsCancellationRequested)
+            {
+                throw new PdfLoadException(PdfLoadFailedReason.Network, $"The download of {source.Uri} broke off: {exception.Message}", exception);
+            }
+            catch (TaskCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                throw new PdfLoadException(PdfLoadFailedReason.Network, $"The download of {source.Uri} stopped answering.", exception);
+            }
+        }
+    }
+
     /// <summary>Copies a stream to a file named by the hash of its content, unless that file is already there.</summary>
-    internal async ValueTask<string> CopyToCacheAsync(Stream content, CancellationToken cancellationToken)
+    /// <param name="content">The content of the document.</param>
+    /// <param name="cancellationToken">Stops the copy; the partial file is deleted.</param>
+    /// <param name="length">The length of the content, when it is known: progress is reported against it.</param>
+    /// <param name="progress">Receives the share copied so far, from 0 to 1.</param>
+    internal async ValueTask<string> CopyToCacheAsync(
+        Stream content, CancellationToken cancellationToken, long? length = null, IProgress<double>? progress = null)
     {
         var directory = DocumentsDirectory;
         Directory.CreateDirectory(directory);
@@ -128,11 +230,17 @@ internal sealed class DocumentLoader(IEnumerable<IPdfSourceResolver> resolvers, 
             {
                 using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
                 var buffer = new byte[BufferSize];
+                long copied = 0;
                 int read;
                 while ((read = await content.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
                 {
                     sha.AppendData(buffer, 0, read);
                     await file.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+                    copied += read;
+                    if (length is > 0)
+                    {
+                        progress?.Report(Math.Min(1, (double)copied / length.Value));
+                    }
                 }
 
                 hash = Convert.ToHexStringLower(sha.GetHashAndReset());

@@ -53,13 +53,32 @@ The factory methods cover the other cases:
 ```csharp
 PdfSource.FromFile(path);                       // absolute, or relative to FileSystem.AppDataDirectory
 PdfSource.FromAsset("docs/contract.pdf");       // Resources/Raw/docs/contract.pdf
-PdfSource.FromStream(() => File.OpenRead(p));   // copied to the cache if not seekable
+PdfSource.FromStream(() => File.OpenRead(p));   // a file stream is opened in place, any other is copied
 PdfSource.FromStream(ct => api.DownloadAsync(id, ct));
 PdfSource.FromUri(new Uri("https://example.com/manual.pdf"));
 PdfSource.FromBytes(bytes);                     // a PDF generated on the fly
 ```
 
-Every source ends up as a local, seekable file before the renderer opens it: the Android renderer requires one. For authenticated downloads or encrypted files, see [custom sources](extending.md#custom-sources).
+Every source ends up as a local, seekable file before the renderer opens it: the Android renderer requires one. Streams that are not on a file, downloads and bytes are stored in `{CacheDirectory}/PdfViewer/documents`, once per content. For authenticated downloads or encrypted files, see [custom sources](extending.md#custom-sources).
+
+### Downloads
+
+While a document loads, `IsLoading` is true and `LoadingProgress` goes from 0 to 1. A download without a known length stays at 0 until it ends: show an indeterminate indicator with `IsLoading` then.
+
+```xml
+<ProgressBar Progress="{Binding Source={x:Reference Viewer}, Path=LoadingProgress}"
+             IsVisible="{Binding Source={x:Reference Viewer}, Path=IsLoading}" />
+```
+
+To cancel, pass a token to `LoadAsync`; setting another `Source` cancels the load in progress too. A failed download raises `LoadFailed` with `Network`, or `NotFound` for a 404.
+
+## Navigation and zoom
+
+```xml
+<pdf:PdfViewer x:Name="Viewer" CurrentPage="{Binding Page, Mode=TwoWay}" />
+```
+
+`CurrentPage` is the page that takes most of the window; it follows the scroll, and setting it scrolls to the page. `GoToPageAsync` does the same with an animation. A pinch zooms around the fingers and a double tap zooms in around the point, or back out; `Zoom` is two-way, between `MinZoom` and `MaxZoom`. In `ScrollMode="SinglePage"` the viewer settles on one page after every swipe, unless the page is zoomed in.
 
 ## Events
 

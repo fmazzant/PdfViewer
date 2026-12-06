@@ -414,6 +414,100 @@ public sealed class PdfViewerDrawingTests : IDisposable
         Assert.Equal(2 * 400 / 595f, (float)scale[0]!, 3);
     }
 
+    [Fact]
+    public async Task Scrolling_back_shows_the_pages_from_the_cache_without_rendering_them_again()
+    {
+        var (viewer, _) = await OpenAsync();
+        await Eventually.TrueAsync(() => viewer.Images!.Get(0) is not null);
+        var first = viewer.Images!.Get(0)!;
+        var layout = Layout(viewer);
+
+        viewer.OnScrolled(new Point(0, layout.OffsetOf(10)));
+        Assert.Null(viewer.Images.Get(0));
+        Assert.True(viewer.Session!.Cache.Count >= 3);
+
+        viewer.OnScrolled(Point.Zero);
+
+        Assert.Same(first, viewer.Images.Get(0));
+        await Eventually.StillAsync(() => Renderer.Started.Count(started => started.Page == 0) == 1);
+    }
+
+    [Fact]
+    public async Task Low_memory_empties_the_cache_and_keeps_the_pages_on_screen()
+    {
+        var (viewer, _) = await OpenAsync();
+        await Eventually.TrueAsync(() => viewer.Images!.Get(0) is not null);
+        var cached = viewer.Images!.Get(0)!;
+        viewer.OnScrolled(new Point(0, Layout(viewer).OffsetOf(10)));
+        await Eventually.TrueAsync(() => viewer.Images.Get(10) is not null);
+        var visible = viewer.Images.Get(10)!;
+
+        Mafesoft.Maui.PdfViewer.Caching.MemoryPressure.RaiseLow();
+
+        Assert.Equal(0, viewer.Session!.Cache.Count);
+        Assert.True(((TestImage)cached.Image).IsDisposed);
+        Assert.Same(visible, viewer.Images.Get(10));
+        Assert.False(((TestImage)visible.Image).IsDisposed);
+    }
+
+    [Fact]
+    public async Task LoadingProgress_is_full_once_the_document_is_open_and_empty_once_it_is_closed()
+    {
+        var (viewer, _) = await OpenAsync();
+        var reports = new List<double>();
+        viewer.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(Viewer.LoadingProgress))
+            {
+                reports.Add(viewer.LoadingProgress);
+            }
+        };
+
+        await viewer.LoadAsync(PdfSource.FromBytes(System.Text.Encoding.ASCII.GetBytes("%PDF-1.7 generated"))).WaitAsync(Timeout);
+
+        Assert.Equal(1, viewer.LoadingProgress);
+        Assert.Contains(0, reports);
+        Assert.Equal(1, reports[^1]);
+
+        viewer.Source = null;
+        Assert.Equal(0, viewer.LoadingProgress);
+    }
+
+    [Fact]
+    public async Task A_single_page_viewer_settles_on_the_page_that_shows_most()
+    {
+        var (viewer, _) = await OpenAsync();
+        viewer.ScrollMode = PdfScrollMode.SinglePage;
+        var layout = Layout(viewer);
+        Assert.True(layout.IsPaged);
+
+        // Swiped 30% towards page 3: page 2 still shows most, and the viewer goes back to it.
+        viewer.OnScrolled(new Point(1.3 * 416, 0));
+        Assert.Equal(2, viewer.CurrentPage);
+        viewer.SnapToPage();
+        Assert.Equal(416, viewer.ScrollOffset.X, 6);
+
+        // Swiped 70%: page 3.
+        viewer.OnScrolled(new Point(1.7 * 416, 0));
+        viewer.SnapToPage();
+        Assert.Equal(3, viewer.CurrentPage);
+        Assert.Equal(2 * 416, viewer.ScrollOffset.X, 6);
+    }
+
+    [Fact]
+    public async Task A_zoomed_in_single_page_pans_freely()
+    {
+        var (viewer, _) = await OpenAsync();
+        viewer.ScrollMode = PdfScrollMode.SinglePage;
+        viewer.ZoomTo(2);
+        var offset = new Point(1.3 * 2 * 416, 100);
+        viewer.OnScrolled(offset);
+
+        viewer.SnapToPage();
+
+        Assert.Equal(offset, viewer.ScrollOffset);
+    }
+
     private sealed class RecordingOverlay : IPdfPageOverlay
     {
         public List<PdfPageContext> Pages { get; } = [];

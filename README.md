@@ -48,14 +48,14 @@ PdfViewer aims to be the reference open source viewer for MAUI: free, light and 
   are written once in MAUI, so they behave the same everywhere.
 - **No external dependencies.** The PDF engines of the operating system do the rendering: no native libraries to ship,
   no growth in app size.
-- **Smooth with huge documents.** Page virtualization, a memory-capped cache and progressive rendering (a draft first,
-  then full quality).
+- **Smooth with huge documents.** Page virtualization, a memory-capped cache of the pages off screen, and the
+  current image kept on screen, scaled, while a sharper one renders.
 - **Every platform from the start.** Android, iOS, macOS and Windows from 1.0.0; Android and iOS are the reference
   platforms for quality and testing.
 
 PdfViewer is a **viewer**: opening, scrolling, zooming, navigating, thumbnails, password-protected documents.
-Annotations, signatures and form filling are out of scope, but an overlay layer is part of the design so they can be
-built on it.
+Annotations, signatures and form filling are out of scope, but an overlay layer draws on top of the pages so they can
+be built on it.
 
 ## Comparison with the alternatives
 
@@ -74,17 +74,18 @@ The whole public API is declared from 1.0.0, so the later versions fill it in wi
 | Feature | Description | Version |
 |---|---|---|
 | Rendering on every platform | Android `PdfRenderer`, PDFKit on iOS and macOS, `Windows.Data.Pdf` | 1.0.0 |
-| Files and assets | A file on the device, or a `MauiAsset` in `Resources/Raw` | 1.0.0 |
-| Virtualized scrolling | The layout from the page sizes alone, only the visible pages in memory | 1.0.0 |
+| Every source | Files, `MauiAsset` files in `Resources/Raw`, streams, URLs with progress and cancellation, bytes | 1.0.0 |
+| Virtualized scrolling | The layout from the page sizes alone; vertical, horizontal and single-page scrolling | 1.0.0 |
 | Gestures | Pinch zoom, double tap, pan with inertia | 1.0.0 |
+| Memory-capped cache | The pages off screen kept under a memory ceiling, emptied when the system is short of memory | 1.0.0 |
+| `CurrentPage` binding | Two-way, with `PageChanged`; setting it scrolls to the page | 1.0.0 |
+| Passwords | `PasswordRequested`, asked again while the password is wrong | 1.0.0 |
 | Night mode | Inverted page colors and a dark background, applied while drawing | 1.0.0 |
 | Thumbnails | The built-in button and panel on any side, and the `PdfThumbnails` control | 1.0.0 |
-| Every source | Streams, URLs with progress and cancellation, bytes | 1.1.0 |
-| Memory-capped cache, progressive rendering | A draft first, then the full resolution for the screen density | 1.1.0 |
-| `CurrentPage` binding | Two-way, with `PageChanged` | 1.1.0 |
+| Overlays | Layers drawn on top of the pages, in PDF points: watermarks, highlights | 1.0.0 |
+| Progressive rendering | A low-resolution draft first, then the full resolution for the screen density | 1.1.0 |
 | Desktop input | Mouse wheel, trackpad zoom, Ctrl+wheel, keyboard shortcuts on macOS and Windows | 1.2.0 |
-| Passwords, scroll modes | `PasswordRequested`, horizontal and single-page scrolling | 1.3.0 |
-| Overlays and text search | Layers drawn on the pages; search on iOS, macOS and Android 15+ | 1.4.0 |
+| Text search | Search and highlights on iOS, macOS and Android 15+ | 1.3.0 |
 
 ## Packages
 
@@ -146,6 +147,8 @@ await Viewer.GoToPageAsync(12);
 Viewer.ZoomTo(2.0);
 ```
 
+While a document downloads, `IsLoading` is true and `LoadingProgress` goes from 0 to 1, ready for a `ProgressBar`.
+
 See [Getting started](docs/getting-started.md) and the [API reference](docs/api.md).
 
 ## Sources
@@ -154,7 +157,7 @@ See [Getting started](docs/getting-started.md) and the [API reference](docs/api.
 |---|---|---|
 | App asset | `"contract.pdf"` | File in `Resources/Raw` (`MauiAsset`) |
 | Local file | `PdfSource.FromFile(path)` | Absolute, or relative to `FileSystem.AppDataDirectory` |
-| Stream | `PdfSource.FromStream(() => stream)` | Copied to the cache if it is not seekable |
+| Stream | `PdfSource.FromStream(() => stream)` | A stream on a file is opened in place; any other is copied to the cache |
 | URL | `PdfSource.FromUri(uri)` | Downloaded to the cache, with progress and cancellation |
 | Bytes | `PdfSource.FromBytes(bytes)` | For PDFs generated on the fly |
 
@@ -201,7 +204,8 @@ For fully custom layouts there is also a separate control: `<pdf:PdfThumbnails V
 | Minimum version | Android 5.0 (API 21) | iOS 15 | Mac Catalyst 15 | Windows 10 1809 |
 | Page rendering | yes | yes | yes | yes |
 | Password | Android 15+ | yes | yes | yes |
-| Text and search | Android 15+ | yes | yes | alternative renderer |
+| Night mode | Android 10+ | yes | yes | yes |
+| Text, for search (1.3.0) | Android 15+ | yes | yes | alternative renderer |
 
 All renderers are part of the operating system: none adds a dependency. See [Platforms](docs/platforms.md) for what
 each one can and cannot do.
@@ -219,8 +223,9 @@ PdfSource  ──►  DocumentLoader  ──►  IPdfPageRenderer  ──►  Pd
 The only platform-specific code is the renderer: it receives a page number and a width and returns an image.
 Opening a document reads only the size of every page, so the scroll extent is right from the first frame even with
 thousands of pages. Visible pages are rendered first, then their neighbors, then the thumbnails; renders that a fast
-scroll made useless are cancelled. During a zoom gesture the existing image is scaled, and on release the page is
-rendered again at the new resolution. See the [design document](docs/DESIGN.md).
+scroll made useless are cancelled. Pages that leave the screen go to a cache with a memory ceiling, so scrolling back
+shows them at once. During a zoom gesture the existing image is scaled, and on release the page is rendered again at
+the new resolution. See the [design document](docs/DESIGN.md).
 
 ## Extending PdfViewer
 
@@ -259,9 +264,9 @@ The Windows target builds only on Windows; iOS and Mac Catalyst build on Windows
 | Folder | Content |
 |---|---|
 | `src/PdfViewer` | The library: `Controls`, `Layout` (the `Viewport`), `Rendering`, `Caching`, `Sources`, `Overlays`, `Hosting` (`UsePdfViewer()`), and the native renderers in `Platforms` and `Rendering/Apple` |
-| `tests/PdfViewer.Tests` | Unit tests of the platform-independent engine, on `net10.0`: layout, sources, the control |
+| `tests/PdfViewer.Tests` | Unit tests of the platform-independent engine, on `net10.0`: layout, sources, scheduling, cache, the controls |
 | `samples/PdfViewer.Sample` | A .NET MAUI app for Android, iOS, macOS and Windows |
-| `assets/test-pdfs` | The test documents |
+| `assets/test-pdfs` | The documents planned for the device tests |
 | `docs` | The design document and the reference pages |
 
 The project uses the short name `PdfViewer`; the assembly, root namespace and NuGet package are named

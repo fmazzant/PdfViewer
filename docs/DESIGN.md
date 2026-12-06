@@ -25,14 +25,14 @@ The only platform-specific code is the **renderer**: it receives a page number a
 | Component | Responsibility |
 |---|---|
 | `PdfViewer` | The public control. Handles the bindable properties and the gestures: a pinch zooms around its center, a double tap zooms in around the point or back out to `MinZoom`; panning and inertia are the native scroll view's. |
-| `Viewport` | Computes the position of every page from the page sizes alone, without rendering, and knows which pages are visible. Only the visible pages and one or two neighbors are kept in memory. |
+| `Viewport` | Computes the position of every page from the page sizes alone, without rendering, and knows which pages are visible, which one is current and where a page starts at any zoom. In single-page mode each page sits, whole and centered, in a slot as wide as the viewer. |
 | `RenderScheduler` | Priority queue: visible pages first, then their neighbors, then thumbnails, each in arrival order. One worker per document runs every call to the renderer, opening included, one at a time. A request cancelled while it waits never reaches the renderer; an image that arrives after its request was cancelled is disposed. Caps the width of an image so its longest side stays within `MaxRenderSize`. |
-| `PageImageSet` | The images of the visible pages and of one page on each side, at the screen's resolution. Pages that leave the window are cancelled and their images disposed; a page whose width changes keeps its old image, scaled, until the sharper one arrives. A page that fails to render stays a placeholder. Images are handed over on the UI thread, so none is disposed while a frame is drawn. |
+| `PageImageSet` | The images of the visible pages and of one page on each side, at the screen's resolution. Pages that leave the window are cancelled and their images go to the `PageCache`; a page whose width changes keeps its old image, scaled, until the sharper one arrives. A page that fails to render stays a placeholder. Images are handed over on the UI thread, so none is disposed while a frame is drawn. |
 | `PageDrawable` | Draws the pages inside the window on one canvas the size of the viewer: a white page with a thin border, its image, then the overlays in PDF points. A native scroll view in front of it, whose content is an empty box as large as the document, gives the scroll extent, the scroll bars and the platform's own scrolling; the canvas follows its offset. |
 | `PdfThumbnails` | The same structure as the viewer, in a strip: one canvas behind a native scroll view, one cell per page as tall as an A4 page of the thumbnail width, the page fitted in it. It renders the thumbnails on screen and three on each side at the lowest priority of the viewer's queue, and none while hidden. The viewer's built-in panel is this control, placed on the chosen side: beside the pages, which get the room left, or over them on phones. |
-| `PageCache` | LRU cache of page images with a memory ceiling; emptied, except for the visible pages, when the system reports low memory. |
+| `PageCache` | One per document. The images of the pages and thumbnails that left the window, least recently used first out, under `CacheMemoryLimit`; a page that comes back takes its image from it without rendering. The images on screen are not in it, so emptying it when the system reports low memory (`MemoryPressure`) keeps the visible pages. |
 | `DocumentSession` | One open document: its scheduler and renderer, its metadata, the size of its pages. Opening asks for the password through `PasswordRequested` until it is right or the app gives up. The viewer keeps one session at a time: a new `Source` cancels the load in progress and closes the open document, and the renderer is released when the viewer leaves the screen. |
-| `DocumentLoader` | Turns any source into a local seekable file, handles downloads and passwords. |
+| `DocumentLoader` | Turns any source into a local seekable file: files as they are, a stream on a file in place, everything else (assets, streams, downloads, bytes) copied once to the cache by the hash of its content, with progress and cancellation. |
 | `IPdfPageRenderer` | The only contract implemented per platform: open the document, read the page sizes, produce the image of a page. |
 
 ## Rendering strategy
@@ -44,6 +44,6 @@ The only platform-specific code is the **renderer**: it receives a page number a
 - **Image size cap.** Beyond a resolution (4096 px on the longest side by default, `PdfViewerOptions.MaxRenderSize`) the whole page is no longer rendered again. Tiled rendering for very high zoom is planned for a later version.
 - **Night mode.** Applied while drawing, without rendering again: a white fill in `Difference` blend mode over each page turns black on white into light on black. On Android it needs Android 10 (API 29), where `Paint` gains blend modes.
 
-## Test documents
+## Tests
 
-Every device test runs on a fixed set of PDFs in `assets/test-pdfs`: a 1,000-page document, mixed page formats, landscape pages, a high-resolution scan, a password-protected PDF, a corrupted file and a very large PDF (over 100 MB).
+The unit tests run on `net10.0`, without a device: the layout, the sources, the scheduler, the cache and the controls, with fake renderers. The native renderers are covered by device tests, planned on a fixed set of PDFs described in `assets/test-pdfs`: a 1,000-page document, mixed page formats, landscape pages, a high-resolution scan, a password-protected PDF, a corrupted file and a very large PDF (over 100 MB).

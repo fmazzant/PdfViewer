@@ -201,4 +201,23 @@ public class ViewportTests
         Assert.Equal(7, page);
         Assert.Equal(3 * (viewport.Pages[7].Top + 100), viewport.OffsetOfAnchor(page, fraction, zoom: 3), 6);
     }
+
+    [Fact]
+    public void Single_page_mode_puts_each_page_alone_in_a_slot_as_wide_as_the_viewer()
+    {
+        var viewport = Viewport.Create([A4, A4Landscape, A4], new Size(800, 400), spacing: 8, PdfScrollMode.SinglePage, PdfFitMode.Width);
+
+        Assert.True(viewport.IsPaged);
+        Assert.Equal(3 * 800, viewport.ContentSize.Width, 6);
+        for (var index = 0; index < 3; index++)
+        {
+            var page = viewport.Pages[index];
+            Assert.Equal(index * 800, viewport.OffsetOf(index), 6);
+            Assert.Equal(index * 800 + 400, page.Center.X, 6);   // centered in its slot
+            Assert.True(page.Height <= 400 - 16 + 1e-9);          // the whole page fits
+            Assert.Equal(index, viewport.CurrentPageAt(index * 800));
+        }
+
+        Assert.Equal(2 * 2 * 800, viewport.OffsetOf(2, zoom: 2), 6);
+    }
 }

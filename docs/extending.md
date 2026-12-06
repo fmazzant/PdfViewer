@@ -37,7 +37,7 @@ builder.UsePdfViewer(o => o.AddSourceResolver<CompanyApiResolver>());
 
 Resolvers are created by the dependency injection container and tried in registration order, before the built-in ones. Useful for authenticated downloads, files encrypted on the device or documents served by a company API.
 
-A resolver can also open the sources that the built-in ones do not handle yet: in 1.0.0 they open files and app assets, and streams, URLs and bytes arrive in 1.1.0. Throw `PdfLoadException` for a precise reason; any other exception is reported as `NotFound`, or `Network` for an `HttpRequestException`. App assets are copied once to `{CacheDirectory}/PdfViewer/documents`, named by the hash of their content.
+The built-in sources open files, app assets, streams, URLs and bytes; a resolver takes over any of them when `CanResolve` says so, or a `PdfSource` subclass of the app's own. Report progress from 0 to 1 when the length is known: the viewer shows it in `LoadingProgress`. Throw `PdfLoadException` for a precise reason; any other exception is reported as `NotFound`, or `Network` for an `HttpRequestException`. The built-in sources store what is not already a file once in `{CacheDirectory}/PdfViewer/documents`, named by the hash of its content.
 
 ## Overlays
 

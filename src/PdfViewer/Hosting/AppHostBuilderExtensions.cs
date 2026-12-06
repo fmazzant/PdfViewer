@@ -1,6 +1,7 @@
 using Mafesoft.Maui.PdfViewer;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Maui.LifecycleEvents;
 
 namespace Microsoft.Maui.Hosting;
 
@@ -31,6 +32,17 @@ public static class AppHostBuilderExtensions
 
 #if ANDROID
         builder.Services.TryAddTransient<IPdfPageRenderer, Mafesoft.Maui.PdfViewer.Platforms.AndroidPdfRenderer>();
+
+        // Low memory empties the caches of the pages off screen.
+        builder.ConfigureLifecycleEvents(events => events.AddAndroid(android => android
+            .OnApplicationTrimMemory((_, level) =>
+            {
+                if (level >= global::Android.Content.TrimMemory.RunningLow)
+                {
+                    Mafesoft.Maui.PdfViewer.Caching.MemoryPressure.RaiseLow();
+                }
+            })
+            .OnApplicationLowMemory(_ => Mafesoft.Maui.PdfViewer.Caching.MemoryPressure.RaiseLow())));
 #elif IOS || MACCATALYST
         builder.Services.TryAddTransient<IPdfPageRenderer, Mafesoft.Maui.PdfViewer.Platforms.PdfKitRenderer>();
 #elif WINDOWS

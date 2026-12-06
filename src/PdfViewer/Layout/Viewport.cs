@@ -10,8 +10,9 @@ internal sealed class Viewport
     private readonly Rect[] _pages;
     private readonly bool _horizontal;
 
-    private Viewport(Rect[] pages, Size contentSize, Size windowSize, double spacing, bool horizontal)
+    private Viewport(Rect[] pages, Size contentSize, Size windowSize, double spacing, bool horizontal, bool paged)
     {
+        IsPaged = paged;
         _pages = pages;
         ContentSize = contentSize;
         WindowSize = windowSize;
@@ -33,6 +34,12 @@ internal sealed class Viewport
 
     /// <summary>True when pages are side by side and the content scrolls horizontally.</summary>
     public bool IsHorizontal => _horizontal;
+
+    /// <summary>
+    /// True in <see cref="PdfScrollMode.SinglePage"/>: each page sits, whole and centered, in a slot as wide as the
+    /// viewer, so the page at offset <c>i × width</c> is the only one on screen.
+    /// </summary>
+    public bool IsPaged { get; }
 
     /// <summary>The largest scroll offset along the scroll axis at zoom 1; 0 when the whole content fits in the viewer.</summary>
     public double MaxOffset => MaxOffsetAt(1);
@@ -97,7 +104,8 @@ internal sealed class Viewport
         var horizontal = scrollMode != PdfScrollMode.Vertical;
 
         // Single page mode shows one whole page per screen.
-        if (scrollMode == PdfScrollMode.SinglePage)
+        var paged = scrollMode == PdfScrollMode.SinglePage;
+        if (paged)
         {
             fitMode = PdfFitMode.Page;
         }
@@ -109,7 +117,7 @@ internal sealed class Viewport
         for (var i = 0; i < pageSizes.Count; i++)
         {
             var page = pageSizes[i];
-            var boxWidth = Math.Max(0, available.Width - (horizontal ? 0 : 2 * spacing));
+            var boxWidth = Math.Max(0, available.Width - (horizontal && !paged ? 0 : 2 * spacing));
             var boxHeight = Math.Max(0, available.Height - (horizontal ? 2 * spacing : 0));
 
             var scale = fitMode == PdfFitMode.Width || page.Height <= 0
@@ -118,7 +126,16 @@ internal sealed class Viewport
 
             var size = new Size(page.Width * scale, page.Height * scale);
 
-            if (horizontal)
+            if (paged)
+            {
+                // One slot per page, as wide as the viewer: swiping by one width shows the next page alone.
+                var slot = i * available.Width;
+                var y = spacing + Math.Max(0, (boxHeight - size.Height) / 2);
+                pages[i] = new Rect(slot + ((available.Width - size.Width) / 2), y, size.Width, size.Height);
+                position = slot + available.Width;
+                crossExtent = Math.Max(crossExtent, y + size.Height + spacing);
+            }
+            else if (horizontal)
             {
                 var y = spacing + Math.Max(0, (boxHeight - size.Height) / 2);
                 pages[i] = new Rect(position, y, size.Width, size.Height);
@@ -138,7 +155,12 @@ internal sealed class Viewport
             ? new Size(position, Math.Max(crossExtent, available.Height))
             : new Size(Math.Max(crossExtent, available.Width), position);
 
-        return new Viewport(pages, content, available, spacing, horizontal);
+        if (paged && pages.Length == 0)
+        {
+            content = available;
+        }
+
+        return new Viewport(pages, content, available, spacing, horizontal, paged);
     }
 
     /// <summary>
@@ -173,6 +195,7 @@ internal sealed class Viewport
     /// <summary>True when both lay out the same pages at the same places, for the same window.</summary>
     public bool SameAs(Viewport other)
         => other._horizontal == _horizontal
+            && other.IsPaged == IsPaged
             && other.WindowSize == WindowSize
             && other.Spacing == Spacing
             && other.ContentSize == ContentSize
@@ -186,7 +209,8 @@ internal sealed class Viewport
     {
         ArgumentOutOfRangeException.ThrowIfNegative(pageIndex);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(pageIndex, _pages.Length);
-        return Math.Clamp((Start(_pages[pageIndex]) - Spacing) * zoom, 0, MaxOffsetAt(zoom));
+        var start = IsPaged ? pageIndex * WindowSize.Width : Start(_pages[pageIndex]) - Spacing;
+        return Math.Clamp(start * zoom, 0, MaxOffsetAt(zoom));
     }
 
     /// <summary>

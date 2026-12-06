@@ -4,9 +4,6 @@ A .NET MAUI app for Android, iOS, macOS and Windows that shows `Resources/Raw/sa
 
 It grows with the library into a gallery of use cases: every source type, binding, thumbnails on each side, night mode, password-protected documents and overlays.
 
-> [!NOTE]
-> The rendering engine arrives in 1.0.0. Until then the app builds and starts, but the viewer is empty.
-
 ## Run it
 
 ```bash

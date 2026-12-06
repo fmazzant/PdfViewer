@@ -95,6 +95,12 @@ public class PdfViewer : ContentView
     /// <summary>Bindable property for <see cref="IsLoading"/>.</summary>
     public static readonly BindableProperty IsLoadingProperty = IsLoadingPropertyKey.BindableProperty;
 
+    private static readonly BindablePropertyKey LoadingProgressPropertyKey = BindableProperty.CreateReadOnly(
+        nameof(LoadingProgress), typeof(double), typeof(PdfViewer), 0d);
+
+    /// <summary>Bindable property for <see cref="LoadingProgress"/>.</summary>
+    public static readonly BindableProperty LoadingProgressProperty = LoadingProgressPropertyKey.BindableProperty;
+
     private readonly PageDrawable _drawable = new();
     private readonly GraphicsView _canvas;
     private readonly ScrollView _scroll;
@@ -120,6 +126,10 @@ public class PdfViewer : ContentView
     private double _pinchScale = 1;
     private Point _pinchAnchor;
     private Point? _zoomAnchor;
+    private int _snapVersion;
+
+    /// <summary>How long the scroll must rest before a single-page viewer settles on a page.</summary>
+    private static readonly TimeSpan SnapDelay = TimeSpan.FromMilliseconds(150);
 
     /// <summary>Creates the viewer.</summary>
     public PdfViewer()
@@ -295,6 +305,17 @@ public class PdfViewer : ContentView
     {
         get => (bool)GetValue(IsLoadingProperty);
         private set => SetValue(IsLoadingPropertyKey, value);
+    }
+
+    /// <summary>
+    /// How much of the document is downloaded or copied, from 0 to 1, e.g. for a <c>ProgressBar</c>. It stays 0
+    /// while the size is unknown, as for a download without a length: show an indeterminate indicator with
+    /// <see cref="IsLoading"/> then. 1 once the document is open, 0 again when it is closed.
+    /// </summary>
+    public double LoadingProgress
+    {
+        get => (double)GetValue(LoadingProgressProperty);
+        private set => SetValue(LoadingProgressPropertyKey, value);
     }
 
     /// <summary>
@@ -656,10 +677,20 @@ public class PdfViewer : ContentView
         var loading = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         _loadCancellation = loading;
         IsLoading = true;
+        LoadingProgress = 0;
+
+        // Reported from the copy or the download; shown only while this load is still the one asked for.
+        var progress = new ReportProgress(value => PostToUi(() =>
+        {
+            if (ReferenceEquals(_loadCancellation, loading))
+            {
+                LoadingProgress = value;
+            }
+        }));
 
         try
         {
-            var session = await DocumentSession.OpenAsync(services, source, AskPasswordAsync, loading.Token);
+            var session = await DocumentSession.OpenAsync(services, source, AskPasswordAsync, progress, loading.Token);
             if (!ReferenceEquals(_loadCancellation, loading))
             {
                 // Another document was asked for in the meantime.
@@ -669,7 +700,7 @@ public class PdfViewer : ContentView
 
             _session = session;
             _loadCancellation = null;
-            _images = new PageImageSet(session.Scheduler, Post);
+            _images = new PageImageSet(session.Scheduler, Post, session.Cache, Caching.PageImageKind.Page);
             _images.ImageArrived += (_, _) => _canvas.Invalidate();
             _drawable.Images = _images;
 
@@ -735,6 +766,7 @@ public class PdfViewer : ContentView
         }
 
         IsLoading = false;
+        LoadingProgress = 0;
 
         if (_images is { } images)
         {
@@ -870,6 +902,43 @@ public class PdfViewer : ContentView
         }
 
         UpdateCurrentPage(layout);
+
+        // The native scroll view has no paging: once it rests, the viewer settles on the page that shows most.
+        if (layout.IsPaged && !_scrollingToTarget && _scroll.Handler is not null)
+        {
+            var version = ++_snapVersion;
+            _ = SnapLaterAsync(version);
+        }
+    }
+
+    private async Task SnapLaterAsync(int version)
+    {
+        await Task.Delay(SnapDelay).ConfigureAwait(false);
+        PostToUi(() =>
+        {
+            if (version == _snapVersion)
+            {
+                SnapToPage();
+            }
+        });
+    }
+
+    /// <summary>
+    /// In <see cref="PdfScrollMode.SinglePage"/>, scrolls to the start of the current page, unless the page is
+    /// zoomed in, where panning is free. Called once the scroll rests, and by the tests in its place.
+    /// </summary>
+    internal void SnapToPage()
+    {
+        if (PageLayout is not { IsPaged: true } layout || PageCount == 0 || _pinching || Zoom > MinZoom + 0.01)
+        {
+            return;
+        }
+
+        var target = layout.OffsetOf(CurrentPage - 1, Zoom);
+        if (Math.Abs(Along(layout, _scrollOffset) - target) > 0.5)
+        {
+            _ = ScrollToPageAsync(CurrentPage, animate: true);
+        }
     }
 
     private void UpdateCurrentPage(Viewport layout)
@@ -1123,6 +1192,7 @@ public class PdfViewer : ContentView
     // Raisers for the loading pipeline; kept here so the events are part of the public surface from the start.
     internal void RaiseDocumentLoaded(PdfDocumentInfo document)
     {
+        LoadingProgress = 1;
         PageCount = document.PageCount;
         IsLoading = false;
         DocumentLoaded?.Invoke(this, new PdfDocumentLoadedEventArgs(document));
@@ -1133,6 +1203,13 @@ public class PdfViewer : ContentView
     internal void RaiseLoadFailed(PdfLoadFailedReason reason, Exception? exception)
     {
         IsLoading = false;
+        LoadingProgress = 0;
         LoadFailed?.Invoke(this, new PdfLoadFailedEventArgs(reason, exception));
     }
+}
+
+/// <summary>An <see cref="IProgress{T}"/> that calls an action on the thread that reports, without capturing a context.</summary>
+internal sealed class ReportProgress(Action<double> report) : IProgress<double>
+{
+    public void Report(double value) => report(value);
 }

@@ -208,7 +208,7 @@ public class PdfThumbnails : ContentView
 
         if (Viewer is { Session: { } session } viewer)
         {
-            _images = new PageImageSet(session.Scheduler, viewer.PostToUi);
+            _images = new PageImageSet(session.Scheduler, viewer.PostToUi, session.Cache, Caching.PageImageKind.Thumbnail);
             _images.ImageArrived += (_, _) => _canvas.Invalidate();
             _drawable.Images = _images;
         }

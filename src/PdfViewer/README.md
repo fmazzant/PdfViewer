@@ -7,8 +7,9 @@
 
 A cross-platform PDF viewer control for .NET MAUI: one rendering engine, the same scrolling, zoom and gestures on
 Android, iOS, macOS and Windows. The PDF engines of the operating system draw the pages (`PdfRenderer`, PDFKit,
-`Windows.Data.Pdf`), so no native library is added to the app. Virtualized pages for huge documents, and a page
-thumbnails panel that opens at the top, left, right or bottom of the viewer.
+`Windows.Data.Pdf`), so no native library is added to the app. Virtualized pages and a memory-capped cache for huge
+documents, pinch and double-tap zoom, night mode, password-protected documents, and a page thumbnails panel that
+opens at the top, left, right or bottom of the viewer.
 
 Target frameworks: .NET 10 for Android (API 21+), iOS 15+, Mac Catalyst 15+ and Windows 10 1809+.
 
@@ -31,7 +32,7 @@ builder
 ```
 
 `Source` accepts a file in `Resources/Raw` (`MauiAsset`), a file path or a URL; from code, `PdfSource.FromFile`,
-`FromStream`, `FromUri` and `FromBytes`.
+`FromStream`, `FromUri` and `FromBytes`. `CurrentPage` and `Zoom` are two-way, for binding.
 
 ## Links
 

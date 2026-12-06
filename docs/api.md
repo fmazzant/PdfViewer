@@ -16,7 +16,7 @@ All of them are bindable.
 | `Zoom` | `double` | 1 | Zoom factor; 1 is the page as `FitMode` sizes it. Two-way: pinching and double tapping change it. Kept between `MinZoom` and `MaxZoom` |
 | `MinZoom` | `double` | 1 | Smallest zoom factor |
 | `MaxZoom` | `double` | 5 | Largest zoom factor |
-| `ScrollMode` | `PdfScrollMode` | `Vertical` | `Vertical`, `Horizontal`, `SinglePage` (swipe one page at a time) |
+| `ScrollMode` | `PdfScrollMode` | `Vertical` | `Vertical`, `Horizontal`, `SinglePage` (one whole page per screen; the viewer settles on a page after every swipe, unless it is zoomed in) |
 | `FitMode` | `PdfFitMode` | `Width` | `Width` (the page fills the width), `Page` (the whole page is visible) |
 | `PageSpacing` | `double` | 8 | Space between pages |
 | `NightMode` | `bool` | false | Inverted page colors and a dark background, for reading in the dark. Applied while drawing, without rendering again; overlays keep their colors |
@@ -25,6 +25,7 @@ All of them are bindable.
 | `IsThumbnailsOpen` | `bool` | false | Whether the panel is open. Two-way, so the app can open and close it. On phones, with the button, the panel covers the pages and closes after a choice; elsewhere it sits beside them. `ShowThumbnailsButton="False"` with `IsThumbnailsOpen="True"` keeps the thumbnails always visible |
 | `ThumbnailSize` | `double` | NaN | Width of the thumbnails; NaN means 96 on phones, 128 on tablets and desktops |
 | `IsLoading` | `bool` | false | Read-only. True while loading or downloading |
+| `LoadingProgress` | `double` | 0 | Read-only. How much of the document is downloaded or copied, from 0 to 1; 0 while the length is unknown, 1 once the document is open |
 | `Overlays` | `IList<IPdfPageOverlay>` | empty | Layers drawn on top of the pages, see [overlays](extending.md#overlays) |
 
 The enums carry the `Pdf` prefix so they do not clash with `Microsoft.Maui.Controls.ScrollMode`; in XAML you write the plain value, e.g. `ScrollMode="Horizontal"`.
@@ -81,7 +82,7 @@ The concrete types (`FilePdfSource`, `AssetPdfSource`, `StreamPdfSource`, `UriPd
 
 | Member | Default | Description |
 |---|---|---|
-| `CacheMemoryLimit` | computed | Upper bound of the memory used by rendered pages, in bytes |
+| `CacheMemoryLimit` | computed | Upper bound of the memory used by the images of the pages off screen, in bytes. Default: an eighth of the memory available to the app, between 32 and 256 MB |
 | `MaxRenderSize` | 4096 | Longest side of a rendered page, in pixels |
 | `UseRenderer<T>()` | platform renderer | Replaces the renderer |
 | `AddSourceResolver<T>()` | none | Adds a resolver for custom sources |

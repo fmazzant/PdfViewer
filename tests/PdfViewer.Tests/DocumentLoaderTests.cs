@@ -24,6 +24,8 @@ public sealed class DocumentLoaderTests : IDisposable
 
     private DocumentLoader Loader(params IPdfSourceResolver[] resolvers) => new(resolvers, _fileSystem);
 
+    private DocumentLoader Loader(FakeHttp http) => new([], _fileSystem) { Http = new HttpClient(http) };
+
     private static byte[] Pdf(string text) => Encoding.ASCII.GetBytes("%PDF-1.7\n" + text);
 
     [Fact]
@@ -167,24 +169,131 @@ public sealed class DocumentLoaderTests : IDisposable
         Assert.Empty(Directory.GetFiles(loader.DocumentsDirectory));
     }
 
-    [Theory]
-    [InlineData("stream")]
-    [InlineData("uri")]
-    [InlineData("bytes")]
-    public async Task Streams_urls_and_bytes_are_not_supported_yet(string kind)
+    [Fact]
+    public async Task Bytes_are_stored_once_in_the_cache()
     {
-        PdfSource source = kind switch
-        {
-            "stream" => PdfSource.FromStream(() => new MemoryStream(Pdf("s"))),
-            "uri" => PdfSource.FromUri("https://example.com/manual.pdf"),
-            _ => PdfSource.FromBytes(Pdf("b")),
-        };
+        var bytes = Pdf("generated");
 
-        var exception = await Assert.ThrowsAsync<PdfLoadException>(
-            () => Loader().ResolveAsync(source, null, CancellationToken.None).AsTask());
+        var first = await Loader().ResolveAsync(PdfSource.FromBytes(bytes), null, CancellationToken.None);
+        var second = await Loader().ResolveAsync(PdfSource.FromBytes([.. bytes]), null, CancellationToken.None);
 
-        Assert.Equal(PdfLoadFailedReason.NotSupported, exception.Reason);
-        Assert.Contains("IPdfSourceResolver", exception.Message);
+        Assert.Equal(first, second);
+        Assert.StartsWith(Loader().DocumentsDirectory, first);
+        Assert.Equal(bytes, await File.ReadAllBytesAsync(first));
+    }
+
+    [Fact]
+    public async Task A_stream_is_copied_with_progress()
+    {
+        var bytes = new byte[200_000];
+        Pdf("streamed").CopyTo(bytes, 0);
+        var reports = new List<double>();
+        var disposed = new DisposalStream(bytes);
+
+        var path = await Loader().ResolveAsync(PdfSource.FromStream(() => disposed), new SyncProgress(reports), CancellationToken.None);
+
+        Assert.Equal(bytes, await File.ReadAllBytesAsync(path));
+        Assert.True(disposed.IsDisposed);
+        Assert.True(reports.Count > 2, "The copy reported no progress along the way.");
+        Assert.Equal(reports.Order(), reports);
+        Assert.Equal(1, reports[^1]);
+    }
+
+    [Fact]
+    public async Task A_stream_of_unknown_length_reports_only_the_end()
+    {
+        var reports = new List<double>();
+
+        var path = await Loader().ResolveAsync(
+            PdfSource.FromStream(_ => Task.FromResult<Stream>(new ForwardOnlyStream(Pdf("forward")))),
+            new SyncProgress(reports),
+            CancellationToken.None);
+
+        Assert.Equal(Pdf("forward"), await File.ReadAllBytesAsync(path));
+        Assert.Equal([1d], reports);
+    }
+
+    [Fact]
+    public async Task A_stream_on_a_file_opens_the_file_in_place()
+    {
+        var path = Path.Combine(_root, "local.pdf");
+        await File.WriteAllBytesAsync(path, Pdf("local"));
+
+        var resolved = await Loader().ResolveAsync(PdfSource.FromStream(() => File.OpenRead(path)), null, CancellationToken.None);
+
+        Assert.Equal(Path.GetFullPath(path), resolved);
+        Assert.False(Directory.Exists(Loader().DocumentsDirectory));
+    }
+
+    [Fact]
+    public async Task A_stream_that_cannot_be_opened_is_not_found()
+    {
+        var failing = await Assert.ThrowsAsync<PdfLoadException>(() => Loader()
+            .ResolveAsync(PdfSource.FromStream(() => throw new UnauthorizedAccessException("denied")), null, CancellationToken.None).AsTask());
+        var missing = await Assert.ThrowsAsync<PdfLoadException>(() => Loader()
+            .ResolveAsync(PdfSource.FromStream(_ => Task.FromResult<Stream>(null!)), null, CancellationToken.None).AsTask());
+
+        Assert.Equal(PdfLoadFailedReason.NotFound, failing.Reason);
+        Assert.Contains("denied", failing.Message);
+        Assert.Equal(PdfLoadFailedReason.NotFound, missing.Reason);
+    }
+
+    [Fact]
+    public async Task A_url_is_downloaded_to_the_cache_with_progress()
+    {
+        var bytes = new byte[300_000];
+        Pdf("downloaded").CopyTo(bytes, 0);
+        var http = new FakeHttp(_ => new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) });
+        var reports = new List<double>();
+
+        var path = await Loader(http).ResolveAsync(PdfSource.FromUri("https://example.com/manual.pdf"), new SyncProgress(reports), CancellationToken.None);
+
+        Assert.Equal(new Uri("https://example.com/manual.pdf"), Assert.Single(http.Requests));
+        Assert.Equal(bytes, await File.ReadAllBytesAsync(path));
+        Assert.StartsWith(Loader().DocumentsDirectory, path);
+        Assert.True(reports.Count > 2, "The download reported no progress along the way.");
+        Assert.Equal(1, reports[^1]);
+    }
+
+    [Theory]
+    [InlineData(404, PdfLoadFailedReason.NotFound)]
+    [InlineData(410, PdfLoadFailedReason.NotFound)]
+    [InlineData(500, PdfLoadFailedReason.Network)]
+    [InlineData(403, PdfLoadFailedReason.Network)]
+    public async Task An_error_status_tells_why_the_download_failed(int status, PdfLoadFailedReason reason)
+    {
+        var http = new FakeHttp(_ => new HttpResponseMessage((System.Net.HttpStatusCode)status));
+
+        var exception = await Assert.ThrowsAsync<PdfLoadException>(() => Loader(http)
+            .ResolveAsync(PdfSource.FromUri("https://example.com/manual.pdf"), null, CancellationToken.None).AsTask());
+
+        Assert.Equal(reason, exception.Reason);
+        Assert.Contains(status.ToString(System.Globalization.CultureInfo.InvariantCulture), exception.Message);
+    }
+
+    [Fact]
+    public async Task No_connection_is_a_network_failure()
+    {
+        var http = new FakeHttp(_ => throw new HttpRequestException("No such host is known."));
+
+        var exception = await Assert.ThrowsAsync<PdfLoadException>(() => Loader(http)
+            .ResolveAsync(PdfSource.FromUri("https://example.com/manual.pdf"), null, CancellationToken.None).AsTask());
+
+        Assert.Equal(PdfLoadFailedReason.Network, exception.Reason);
+        Assert.IsType<HttpRequestException>(exception.InnerException);
+    }
+
+    [Fact]
+    public async Task A_download_cancelled_halfway_leaves_nothing_behind()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var body = new StallingStream(Pdf("partial"), cancellation);
+        var http = new FakeHttp(_ => new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StreamContent(body) });
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Loader(http)
+            .ResolveAsync(PdfSource.FromUri("https://example.com/manual.pdf"), null, cancellation.Token).AsTask());
+
+        Assert.Empty(Directory.EnumerateFiles(Loader().DocumentsDirectory));
     }
 
     [Fact]
@@ -300,5 +409,78 @@ public sealed class DocumentLoaderTests : IDisposable
 
         public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
             => Position == 0 ? base.ReadAsync(buffer[..10], cancellationToken) : throw new IOException("The disk is full.");
+    }
+
+    /// <summary>Answers every request with the response the test gives, and remembers the addresses.</summary>
+    private sealed class FakeHttp(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
+    {
+        public List<Uri> Requests { get; } = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Requests.Add(request.RequestUri!);
+            return Task.FromResult(respond(request));
+        }
+    }
+
+    private sealed class DisposalStream(byte[] bytes) : MemoryStream(bytes, writable: false)
+    {
+        public bool IsDisposed { get; private set; }
+
+        protected override void Dispose(bool disposing)
+        {
+            IsDisposed = true;
+            base.Dispose(disposing);
+        }
+    }
+
+    /// <summary>A stream that cannot seek, so its length is unknown, as for a network stream.</summary>
+    private sealed class ForwardOnlyStream(byte[] bytes) : MemoryStream(bytes, writable: false)
+    {
+        public override bool CanSeek => false;
+
+        public override long Length => throw new NotSupportedException();
+    }
+
+    /// <summary>Gives a first chunk, then cancels the download and waits as a stalled connection would.</summary>
+    private sealed class StallingStream(byte[] first, CancellationTokenSource cancellation) : Stream
+    {
+        private bool _sent;
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (!_sent)
+            {
+                _sent = true;
+                first.CopyTo(buffer);
+                return first.Length;
+            }
+
+            await cancellation.CancelAsync();
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return 0;
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 }
