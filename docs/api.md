@@ -44,7 +44,7 @@ The enums carry the `Pdf` prefix so they do not clash with `Microsoft.Maui.Contr
 
 | Method | Description |
 |---|---|
-| `LoadAsync(PdfSource, CancellationToken)` | Opens a document. Same as setting `Source`, but awaitable |
+| `LoadAsync(PdfSource, CancellationToken)` | Opens a document. Same as setting `Source`, but awaitable: it ends when `DocumentLoaded` or `LoadFailed` is raised, and does not throw for a document that cannot be opened |
 | `GoToPageAsync(int page, bool animate = true)` | Scrolls to a page, starting from 1; out-of-range values are clamped |
 | `ZoomTo(double zoom)` | Sets the zoom, clamped between `MinZoom` and `MaxZoom` |
 

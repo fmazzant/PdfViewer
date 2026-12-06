@@ -26,8 +26,9 @@ The only platform-specific code is the **renderer**: it receives a page number a
 |---|---|
 | `PdfViewer` | The public control. Handles gestures (pinch, pan, double tap), inertial scrolling and the bindable properties. |
 | `Viewport` | Computes the position of every page from the page sizes alone, without rendering, and knows which pages are visible. Only the visible pages and one or two neighbors are kept in memory. |
-| `RenderScheduler` | Priority queue: visible pages first, then their neighbors, then thumbnails. Cancels renders that became useless during a fast scroll. One worker per document. |
+| `RenderScheduler` | Priority queue: visible pages first, then their neighbors, then thumbnails, each in arrival order. One worker per document runs every call to the renderer, opening included, one at a time. A request cancelled while it waits never reaches the renderer; an image that arrives after its request was cancelled is disposed. Caps the width of an image so its longest side stays within `MaxRenderSize`. |
 | `PageCache` | LRU cache of page images with a memory ceiling; emptied, except for the visible pages, when the system reports low memory. |
+| `DocumentSession` | One open document: its scheduler and renderer, its metadata, the size of its pages. Opening asks for the password through `PasswordRequested` until it is right or the app gives up. The viewer keeps one session at a time: a new `Source` cancels the load in progress and closes the open document, and the renderer is released when the viewer leaves the screen. |
 | `DocumentLoader` | Turns any source into a local seekable file, handles downloads and passwords. |
 | `IPdfPageRenderer` | The only contract implemented per platform: open the document, read the page sizes, produce the image of a page. |
 

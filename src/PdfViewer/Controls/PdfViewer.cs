@@ -1,4 +1,6 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
+using Mafesoft.Maui.PdfViewer.Layout;
 
 namespace Mafesoft.Maui.PdfViewer;
 
@@ -15,7 +17,8 @@ public class PdfViewer : ContentView
 {
     /// <summary>Bindable property for <see cref="Source"/>.</summary>
     public static readonly BindableProperty SourceProperty = BindableProperty.Create(
-        nameof(Source), typeof(PdfSource), typeof(PdfViewer));
+        nameof(Source), typeof(PdfSource), typeof(PdfViewer),
+        propertyChanged: static (b, _, _) => ((PdfViewer)b).OnSourceChanged());
 
     /// <summary>Bindable property for <see cref="CurrentPage"/>.</summary>
     public static readonly BindableProperty CurrentPageProperty = BindableProperty.Create(
@@ -42,15 +45,18 @@ public class PdfViewer : ContentView
 
     /// <summary>Bindable property for <see cref="ScrollMode"/>.</summary>
     public static readonly BindableProperty ScrollModeProperty = BindableProperty.Create(
-        nameof(ScrollMode), typeof(PdfScrollMode), typeof(PdfViewer), PdfScrollMode.Vertical);
+        nameof(ScrollMode), typeof(PdfScrollMode), typeof(PdfViewer), PdfScrollMode.Vertical,
+        propertyChanged: static (b, _, _) => ((PdfViewer)b).UpdateLayout());
 
     /// <summary>Bindable property for <see cref="FitMode"/>.</summary>
     public static readonly BindableProperty FitModeProperty = BindableProperty.Create(
-        nameof(FitMode), typeof(PdfFitMode), typeof(PdfViewer), PdfFitMode.Width);
+        nameof(FitMode), typeof(PdfFitMode), typeof(PdfViewer), PdfFitMode.Width,
+        propertyChanged: static (b, _, _) => ((PdfViewer)b).UpdateLayout());
 
     /// <summary>Bindable property for <see cref="PageSpacing"/>.</summary>
     public static readonly BindableProperty PageSpacingProperty = BindableProperty.Create(
-        nameof(PageSpacing), typeof(double), typeof(PdfViewer), 8d);
+        nameof(PageSpacing), typeof(double), typeof(PdfViewer), 8d,
+        propertyChanged: static (b, _, _) => ((PdfViewer)b).UpdateLayout());
 
     /// <summary>Bindable property for <see cref="NightMode"/>.</summary>
     public static readonly BindableProperty NightModeProperty = BindableProperty.Create(
@@ -77,6 +83,11 @@ public class PdfViewer : ContentView
 
     /// <summary>Bindable property for <see cref="IsLoading"/>.</summary>
     public static readonly BindableProperty IsLoadingProperty = IsLoadingPropertyKey.BindableProperty;
+
+    private DocumentSession? _session;
+    private CancellationTokenSource? _loadCancellation;
+    private Task _closing = Task.CompletedTask;
+    private bool _settingSourceFromCode;
 
     /// <summary>The document to show. Accepts a string: a path, the name of an app asset or a URL.</summary>
     public PdfSource? Source
@@ -202,12 +213,30 @@ public class PdfViewer : ContentView
     /// <summary>Raised when the document cannot be opened, with a typed reason.</summary>
     public event EventHandler<PdfLoadFailedEventArgs>? LoadFailed;
 
-    /// <summary>Opens a document from code. Same as setting <see cref="Source"/>, but awaitable.</summary>
+    /// <summary>
+    /// Opens a document from code. Same as setting <see cref="Source"/>, but awaitable: the task ends when the document
+    /// is open (<see cref="DocumentLoaded"/>) or cannot be opened (<see cref="LoadFailed"/>); it does not throw for a
+    /// document that cannot be opened. Opening another document, or setting <see cref="Source"/>, ends it too.
+    /// </summary>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    /// <exception cref="InvalidOperationException">The viewer is not registered: <c>UsePdfViewer()</c> was not called.</exception>
     public Task LoadAsync(PdfSource source, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(source);
-        // The loading pipeline (DocumentLoader, renderer, Viewport) arrives in 1.0.0.
-        throw new NotImplementedException("Loading documents arrives in 1.0.0.");
+
+        _settingSourceFromCode = true;
+        try
+        {
+            Source = source;
+        }
+        finally
+        {
+            _settingSourceFromCode = false;
+        }
+
+        var services = Services ?? throw new InvalidOperationException(
+            "The viewer has no services yet: add it to a page of a running app, with UsePdfViewer() in MauiProgram.CreateMauiApp.");
+        return OpenAsync(services, source, cancellationToken);
     }
 
     /// <summary>Scrolls to a page, starting from 1. Out-of-range values are clamped to the document.</summary>
@@ -227,6 +256,202 @@ public class PdfViewer : ContentView
 
     private void OnCurrentPageChanged(int oldPage, int newPage)
         => PageChanged?.Invoke(this, new PdfPageChangedEventArgs(oldPage, newPage));
+
+    /// <summary>
+    /// The services of the app. Tests set it; otherwise those of the handler, or of the running app.
+    /// </summary>
+    internal IServiceProvider? Services
+    {
+        get => _services ?? Handler?.MauiContext?.Services ?? IPlatformApplication.Current?.Services;
+        set => _services = value;
+    }
+
+    private IServiceProvider? _services;
+
+    /// <summary>The open document; <see langword="null"/> when none is open.</summary>
+    internal DocumentSession? Session => _session;
+
+    /// <summary>The position of the pages for the current size; <see langword="null"/> before both are known.</summary>
+    internal Viewport? PageLayout { get; private set; }
+
+    /// <summary>Ends when the last closed document has released its renderer.</summary>
+    internal Task Closing => _closing;
+
+    /// <inheritdoc />
+    protected override void OnSizeAllocated(double width, double height)
+    {
+        base.OnSizeAllocated(width, height);
+        UpdateLayout();
+    }
+
+    /// <inheritdoc />
+    protected override void OnHandlerChanged()
+    {
+        base.OnHandlerChanged();
+
+        if (Handler is null)
+        {
+            // Off screen for good: release the renderer. Source is kept, and a new handler opens it again.
+            CloseDocument();
+        }
+        else if (Source is not null && _session is null && _loadCancellation is null)
+        {
+            // A Source set in XAML before the viewer had its services.
+            OnSourceChanged();
+        }
+    }
+
+    private void OnSourceChanged()
+    {
+        if (_settingSourceFromCode)
+        {
+            return;
+        }
+
+        var source = Source;
+        if (source is null)
+        {
+            CloseDocument();
+            return;
+        }
+
+        var services = Services;
+        if (services is null)
+        {
+            // Not attached yet: OnHandlerChanged opens it.
+            CloseDocument();
+            return;
+        }
+
+        _ = OpenFromSourceAsync(services, source);
+    }
+
+    private async Task OpenFromSourceAsync(IServiceProvider services, PdfSource source)
+    {
+        try
+        {
+            await OpenAsync(services, source, CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            // Nobody awaits a load started by Source: a missing UsePdfViewer() still reaches the app.
+            Trace.TraceError($"PdfViewer: {exception}");
+            RaiseLoadFailed(PdfLoadFailedReason.NotSupported, exception);
+        }
+    }
+
+    private async Task OpenAsync(IServiceProvider services, PdfSource source, CancellationToken cancellationToken)
+    {
+        CloseDocument();
+
+        var loading = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        _loadCancellation = loading;
+        IsLoading = true;
+
+        try
+        {
+            var session = await DocumentSession.OpenAsync(services, source, AskPasswordAsync, loading.Token);
+            if (!ReferenceEquals(_loadCancellation, loading))
+            {
+                // Another document was asked for in the meantime.
+                await session.DisposeAsync();
+                return;
+            }
+
+            _session = session;
+            _loadCancellation = null;
+            UpdateLayout();
+            if (CurrentPage != 1)
+            {
+                CurrentPage = 1;
+            }
+
+            RaiseDocumentLoaded(session.Info);
+        }
+        catch (OperationCanceledException) when (loading.IsCancellationRequested)
+        {
+            if (ReferenceEquals(_loadCancellation, loading))
+            {
+                _loadCancellation = null;
+                IsLoading = false;
+            }
+
+            // Cancelled by the caller: they asked for it. Superseded by another document: nothing to report.
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+        catch (PdfLoadException exception)
+        {
+            if (ReferenceEquals(_loadCancellation, loading))
+            {
+                _loadCancellation = null;
+                RaiseLoadFailed(exception.Reason, exception);
+            }
+        }
+        catch when (ReferenceEquals(_loadCancellation, loading))
+        {
+            _loadCancellation = null;
+            IsLoading = false;
+            throw;
+        }
+        finally
+        {
+            loading.Dispose();
+        }
+    }
+
+    private async Task<string?> AskPasswordAsync(bool isRetry)
+    {
+        var args = new PdfPasswordRequestedEventArgs(isRetry);
+        RaisePasswordRequested(args);
+        if (args.Deferral is not null)
+        {
+            await args.Deferral;
+        }
+
+        return args.Password;
+    }
+
+    /// <summary>Stops a load in progress and closes the open document, releasing its renderer in the background.</summary>
+    private void CloseDocument()
+    {
+        if (_loadCancellation is { } loading)
+        {
+            _loadCancellation = null;
+            loading.Cancel();
+        }
+
+        IsLoading = false;
+        PageLayout = null;
+
+        if (_session is { } session)
+        {
+            _session = null;
+            PageCount = 0;
+            var previous = _closing;
+            _closing = CloseAsync(previous, session);
+        }
+    }
+
+    private static async Task CloseAsync(Task previous, DocumentSession session)
+    {
+        await previous.ConfigureAwait(false);
+        try
+        {
+            await session.DisposeAsync().ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            Trace.TraceError($"PdfViewer: closing the document failed: {exception}");
+        }
+    }
+
+    /// <summary>Lays the pages out again: after opening, and when the size, the spacing or the modes change.</summary>
+    private void UpdateLayout()
+    {
+        PageLayout = _session is { } session && Width > 0 && Height > 0
+            ? Viewport.Create(session.PageSizes, new Size(Width, Height), PageSpacing, ScrollMode, FitMode)
+            : null;
+    }
 
     // Raisers for the loading pipeline; kept here so the events are part of the public surface from the start.
     internal void RaiseDocumentLoaded(PdfDocumentInfo document)
