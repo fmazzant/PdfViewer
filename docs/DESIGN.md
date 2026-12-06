@@ -24,7 +24,7 @@ The only platform-specific code is the **renderer**: it receives a page number a
 
 | Component | Responsibility |
 |---|---|
-| `PdfViewer` | The public control. Handles gestures (pinch, pan, double tap), inertial scrolling and the bindable properties. |
+| `PdfViewer` | The public control. Handles the bindable properties and the gestures: a pinch zooms around its center, a double tap zooms in around the point or back out to `MinZoom`; panning and inertia are the native scroll view's. |
 | `Viewport` | Computes the position of every page from the page sizes alone, without rendering, and knows which pages are visible. Only the visible pages and one or two neighbors are kept in memory. |
 | `RenderScheduler` | Priority queue: visible pages first, then their neighbors, then thumbnails, each in arrival order. One worker per document runs every call to the renderer, opening included, one at a time. A request cancelled while it waits never reaches the renderer; an image that arrives after its request was cancelled is disposed. Caps the width of an image so its longest side stays within `MaxRenderSize`. |
 | `PageImageSet` | The images of the visible pages and of one page on each side, at the screen's resolution. Pages that leave the window are cancelled and their images disposed; a page whose width changes keeps its old image, scaled, until the sharper one arrives. A page that fails to render stays a placeholder. Images are handed over on the UI thread, so none is disposed while a frame is drawn. |
@@ -39,9 +39,9 @@ The only platform-specific code is the **renderer**: it receives a page number a
 - **Immediate layout.** Opening a document reads only the size of every page. The scroll extent is right from the first frame even for documents with thousands of pages, and pages of different formats (A4, A3, landscape) are laid out naturally.
 - **Progressive rendering.** Each page appears first as a placeholder, then at full resolution for the screen density. A low-resolution draft in between is planned.
 - **Current page.** The page that takes most of the window, the first one at the start of the document and the last one at its end. A page reached with `GoToPageAsync` or `CurrentPage` stays current even when the end of the document keeps it from reaching the top; a new size keeps the same place on the same page.
-- **Two-step zoom.** During the gesture the existing image is scaled (smooth, 60 fps); on release the page is rendered again at the resolution of the new zoom.
+- **Two-step zoom.** During the gesture the existing image is scaled (smooth, 60 fps) and nothing is rendered; on release the zoom is set, the scroll extent grows or shrinks, and the page is rendered again at the resolution of the new zoom while the scaled image stays on screen. The point under the fingers stays under them. Content smaller than the viewer, zoomed out below the fit, is centered.
 - **Image size cap.** Beyond a resolution (4096 px on the longest side by default, `PdfViewerOptions.MaxRenderSize`) the whole page is no longer rendered again. Tiled rendering for very high zoom is planned for a later version.
-- **Night mode.** Applied as a color filter while drawing, without rendering again.
+- **Night mode.** Applied while drawing, without rendering again: a white fill in `Difference` blend mode over each page turns black on white into light on black. On Android it needs Android 10 (API 29), where `Paint` gains blend modes.
 
 ## Test documents
 

@@ -34,10 +34,50 @@ internal sealed class Viewport
     /// <summary>True when pages are side by side and the content scrolls horizontally.</summary>
     public bool IsHorizontal => _horizontal;
 
-    /// <summary>The largest scroll offset along the scroll axis; 0 when the whole content fits in the viewer.</summary>
-    public double MaxOffset => Math.Max(0, _horizontal
-        ? ContentSize.Width - WindowSize.Width
-        : ContentSize.Height - WindowSize.Height);
+    /// <summary>The largest scroll offset along the scroll axis at zoom 1; 0 when the whole content fits in the viewer.</summary>
+    public double MaxOffset => MaxOffsetAt(1);
+
+    /// <summary>The largest scroll offset along the scroll axis at a zoom factor.</summary>
+    public double MaxOffsetAt(double zoom) => Math.Max(0, _horizontal
+        ? (ContentSize.Width * zoom) - WindowSize.Width
+        : (ContentSize.Height * zoom) - WindowSize.Height);
+
+    /// <summary>The size of the scrollable content at a zoom factor.</summary>
+    public Size ContentSizeAt(double zoom) => new(ContentSize.Width * zoom, ContentSize.Height * zoom);
+
+    /// <summary>
+    /// Where the content starts in the viewer at a zoom factor: content smaller than the viewer, zoomed out below
+    /// the fit, is centered.
+    /// </summary>
+    public Point OriginAt(double zoom) => new(
+        Math.Max(0, (WindowSize.Width - (ContentSize.Width * zoom)) / 2),
+        Math.Max(0, (WindowSize.Height - (ContentSize.Height * zoom)) / 2));
+
+    /// <summary>Keeps a scroll offset, on both axes, within the content at a zoom factor.</summary>
+    public Point ClampOffset(Point offset, double zoom) => new(
+        Math.Clamp(offset.X, 0, Math.Max(0, (ContentSize.Width * zoom) - WindowSize.Width)),
+        Math.Clamp(offset.Y, 0, Math.Max(0, (ContentSize.Height * zoom) - WindowSize.Height)));
+
+    /// <summary>
+    /// The scroll offset after zooming from one factor to another, so that the content under <paramref name="anchor"/>,
+    /// a point of the viewer such as the center of a pinch, stays under it.
+    /// </summary>
+    /// <param name="offset">The scroll offset at <paramref name="from"/>.</param>
+    /// <param name="anchor">The point that does not move, in viewer coordinates.</param>
+    /// <param name="from">The zoom before.</param>
+    /// <param name="to">The zoom after.</param>
+    /// <param name="clamp">Keeps the result within the content; a pinch in progress is free to go past the edges.</param>
+    public Point Rezoom(Point offset, Point anchor, double from, double to, bool clamp = true)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(from);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(to);
+        var before = OriginAt(from);
+        var after = OriginAt(to);
+        var result = new Point(
+            ((offset.X - before.X + anchor.X) / from * to) - anchor.X + after.X,
+            ((offset.Y - before.Y + anchor.Y) / from * to) - anchor.Y + after.Y);
+        return clamp ? ClampOffset(result, to) : result;
+    }
 
     /// <summary>Lays out the pages.</summary>
     /// <param name="pageSizes">The size of each page, in PDF points.</param>
@@ -138,19 +178,24 @@ internal sealed class Viewport
             && other.ContentSize == ContentSize
             && other._pages.AsSpan().SequenceEqual(_pages);
 
-    /// <summary>The scroll offset that shows a page from its start, with the spacing before it, within the content.</summary>
-    public double OffsetOf(int pageIndex)
+    /// <summary>
+    /// The scroll offset along the scroll axis that shows a page from its start, with the spacing before it, within
+    /// the content at a zoom factor.
+    /// </summary>
+    public double OffsetOf(int pageIndex, double zoom = 1)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(pageIndex);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(pageIndex, _pages.Length);
-        return Math.Clamp(Start(_pages[pageIndex]) - Spacing, 0, MaxOffset);
+        return Math.Clamp((Start(_pages[pageIndex]) - Spacing) * zoom, 0, MaxOffsetAt(zoom));
     }
 
     /// <summary>
     /// The current page at a scroll offset: the first page at the start of the content, the last one at its end,
     /// otherwise the page that takes most of the window (the earlier one on a tie). -1 when there are no pages.
     /// </summary>
-    public int CurrentPageAt(double offset)
+    /// <param name="offset">The scroll offset along the scroll axis, at <paramref name="zoom"/>.</param>
+    /// <param name="zoom">The zoom factor.</param>
+    public int CurrentPageAt(double offset, double zoom = 1)
     {
         if (_pages.Length == 0)
         {
@@ -162,12 +207,13 @@ internal sealed class Viewport
             return 0;
         }
 
-        if (offset >= MaxOffset - 0.5)
+        if (offset >= MaxOffsetAt(zoom) - 0.5)
         {
             return _pages.Length - 1;
         }
 
-        var end = offset + (_horizontal ? WindowSize.Width : WindowSize.Height);
+        var end = (offset + (_horizontal ? WindowSize.Width : WindowSize.Height)) / zoom;
+        offset /= zoom;
         var best = FirstEndingAfter(offset);
         var bestShown = 0d;
         for (var index = best; index < _pages.Length && Start(_pages[index]) < end; index++)
@@ -187,12 +233,14 @@ internal sealed class Viewport
     /// Where the window starts, as a page and a fraction of it, to scroll to the same place after the pages are
     /// laid out again, e.g. when the device rotates.
     /// </summary>
-    public (int PageIndex, double Fraction) AnchorAt(double offset)
+    public (int PageIndex, double Fraction) AnchorAt(double offset, double zoom = 1)
     {
         if (_pages.Length == 0)
         {
             return (0, 0);
         }
+
+        offset /= zoom;
 
         var index = FirstEndingAfter(offset);
         var page = _pages[index];
@@ -200,8 +248,8 @@ internal sealed class Viewport
         return (index, extent > 0 ? Math.Clamp((offset - Start(page)) / extent, -1, 1) : 0);
     }
 
-    /// <summary>The scroll offset of an anchor returned by <see cref="AnchorAt"/>, within the content.</summary>
-    public double OffsetOf(int pageIndex, double fraction)
+    /// <summary>The scroll offset of an anchor returned by <see cref="AnchorAt"/>, within the content at a zoom factor.</summary>
+    public double OffsetOfAnchor(int pageIndex, double fraction, double zoom = 1)
     {
         if (_pages.Length == 0)
         {
@@ -209,7 +257,7 @@ internal sealed class Viewport
         }
 
         var page = _pages[Math.Clamp(pageIndex, 0, _pages.Length - 1)];
-        return Math.Clamp(Start(page) + fraction * (End(page) - Start(page)), 0, MaxOffset);
+        return Math.Clamp((Start(page) + (fraction * (End(page) - Start(page)))) * zoom, 0, MaxOffsetAt(zoom));
     }
 
     private double Start(Rect r) => _horizontal ? r.Left : r.Top;

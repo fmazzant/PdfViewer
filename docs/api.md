@@ -13,13 +13,13 @@ All of them are bindable.
 | `Source` | `PdfSource` | null | The document to show |
 | `CurrentPage` | `int` | 1 | The current page, starting from 1: the one that takes most of the window. Two-way by default; setting it scrolls to the page |
 | `PageCount` | `int` | 0 | Read-only. Number of pages of the open document |
-| `Zoom` | `double` | 1 | Zoom factor |
+| `Zoom` | `double` | 1 | Zoom factor; 1 is the page as `FitMode` sizes it. Two-way: pinching and double tapping change it. Kept between `MinZoom` and `MaxZoom` |
 | `MinZoom` | `double` | 1 | Smallest zoom factor |
 | `MaxZoom` | `double` | 5 | Largest zoom factor |
 | `ScrollMode` | `PdfScrollMode` | `Vertical` | `Vertical`, `Horizontal`, `SinglePage` (swipe one page at a time) |
 | `FitMode` | `PdfFitMode` | `Width` | `Width` (the page fills the width), `Page` (the whole page is visible) |
 | `PageSpacing` | `double` | 8 | Space between pages |
-| `NightMode` | `bool` | false | Inverted colors for reading in the dark |
+| `NightMode` | `bool` | false | Inverted page colors and a dark background, for reading in the dark. Applied while drawing, without rendering again; overlays keep their colors |
 | `ShowThumbnailsButton` | `bool` | true | Shows the button that opens the thumbnails panel |
 | `ThumbnailsPosition` | `PdfThumbnailsPosition` | `Bottom` | `Top`, `Left`, `Right`, `Bottom`: where the panel opens |
 | `IsThumbnailsOpen` | `bool` | false | Whether the panel is open. Two-way, so the app can open and close it |
@@ -46,7 +46,7 @@ The enums carry the `Pdf` prefix so they do not clash with `Microsoft.Maui.Contr
 |---|---|
 | `LoadAsync(PdfSource, CancellationToken)` | Opens a document. Same as setting `Source`, but awaitable: it ends when `DocumentLoaded` or `LoadFailed` is raised, and does not throw for a document that cannot be opened |
 | `GoToPageAsync(int page, bool animate = true)` | Scrolls to a page, starting from 1; out-of-range values are clamped. Ends when the page is on screen. Setting `CurrentPage` scrolls too, without animation |
-| `ZoomTo(double zoom)` | Sets the zoom, clamped between `MinZoom` and `MaxZoom` |
+| `ZoomTo(double zoom)` | Sets the zoom, clamped between `MinZoom` and `MaxZoom`, around the center of the viewer |
 
 ## PdfThumbnails
 

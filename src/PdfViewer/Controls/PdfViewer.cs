@@ -35,15 +35,19 @@ public class PdfViewer : ContentView
 
     /// <summary>Bindable property for <see cref="Zoom"/>.</summary>
     public static readonly BindableProperty ZoomProperty = BindableProperty.Create(
-        nameof(Zoom), typeof(double), typeof(PdfViewer), 1d);
+        nameof(Zoom), typeof(double), typeof(PdfViewer), 1d, BindingMode.TwoWay,
+        propertyChanged: static (b, o, n) => ((PdfViewer)b).OnZoomChanged((double)o, (double)n),
+        coerceValue: static (b, v) => ((PdfViewer)b).CoerceZoom((double)v));
 
     /// <summary>Bindable property for <see cref="MinZoom"/>.</summary>
     public static readonly BindableProperty MinZoomProperty = BindableProperty.Create(
-        nameof(MinZoom), typeof(double), typeof(PdfViewer), 1d);
+        nameof(MinZoom), typeof(double), typeof(PdfViewer), 1d,
+        propertyChanged: static (b, _, _) => ((PdfViewer)b).Zoom = ((PdfViewer)b).Zoom);
 
     /// <summary>Bindable property for <see cref="MaxZoom"/>.</summary>
     public static readonly BindableProperty MaxZoomProperty = BindableProperty.Create(
-        nameof(MaxZoom), typeof(double), typeof(PdfViewer), 5d);
+        nameof(MaxZoom), typeof(double), typeof(PdfViewer), 5d,
+        propertyChanged: static (b, _, _) => ((PdfViewer)b).Zoom = ((PdfViewer)b).Zoom);
 
     /// <summary>Bindable property for <see cref="ScrollMode"/>.</summary>
     public static readonly BindableProperty ScrollModeProperty = BindableProperty.Create(
@@ -62,7 +66,8 @@ public class PdfViewer : ContentView
 
     /// <summary>Bindable property for <see cref="NightMode"/>.</summary>
     public static readonly BindableProperty NightModeProperty = BindableProperty.Create(
-        nameof(NightMode), typeof(bool), typeof(PdfViewer), false);
+        nameof(NightMode), typeof(bool), typeof(PdfViewer), false,
+        propertyChanged: static (b, _, n) => ((PdfViewer)b).OnNightModeChanged((bool)n));
 
     /// <summary>Bindable property for <see cref="ShowThumbnailsButton"/>.</summary>
     public static readonly BindableProperty ShowThumbnailsButtonProperty = BindableProperty.Create(
@@ -103,6 +108,10 @@ public class PdfViewer : ContentView
     private (int PageIndex, double Offset)? _scrollTarget;
     private bool _scrollingToTarget;
     private double? _density;
+    private bool _pinching;
+    private double _pinchScale = 1;
+    private Point _pinchAnchor;
+    private Point? _zoomAnchor;
 
     /// <summary>Creates the viewer.</summary>
     public PdfViewer()
@@ -116,14 +125,29 @@ public class PdfViewer : ContentView
         _extent = new BoxView
         {
             Color = Colors.Transparent,
-            InputTransparent = true,
             HorizontalOptions = LayoutOptions.Start,
             VerticalOptions = LayoutOptions.Start,
             WidthRequest = 0,
             HeightRequest = 0,
         };
         _extent.SizeChanged += (_, _) => ApplyPendingScroll();
-        _scroll = new ScrollView { Content = _extent, Orientation = ScrollOrientation.Vertical };
+
+        // The gestures sit on the content of the scroll view, so that dragging still scrolls natively.
+        var pinch = new PinchGestureRecognizer();
+        pinch.PinchUpdated += OnPinchGesture;
+        var doubleTap = new TapGestureRecognizer { NumberOfTapsRequired = 2 };
+        doubleTap.Tapped += (_, e) =>
+        {
+            if (e.GetPosition(this) is { } position)
+            {
+                OnDoubleTapped(position);
+            }
+        };
+        _extent.GestureRecognizers.Add(pinch);
+        _extent.GestureRecognizers.Add(doubleTap);
+
+        // Both directions: zoomed in, a page is wider and taller than the viewer.
+        _scroll = new ScrollView { Content = _extent, Orientation = ScrollOrientation.Both };
         _scroll.Scrolled += (_, e) => OnScrolled(new Point(e.ScrollX, e.ScrollY));
         Content = new Grid { Children = { _canvas, _scroll } };
 
@@ -152,7 +176,10 @@ public class PdfViewer : ContentView
         private set => SetValue(PageCountPropertyKey, value);
     }
 
-    /// <summary>The zoom factor. Default: 1.</summary>
+    /// <summary>
+    /// The zoom factor, between <see cref="MinZoom"/> and <see cref="MaxZoom"/>; 1 is the page as <see cref="FitMode"/>
+    /// sizes it. Two-way: pinching and double tapping change it. Default: 1.
+    /// </summary>
     public double Zoom
     {
         get => (double)GetValue(ZoomProperty);
@@ -194,7 +221,10 @@ public class PdfViewer : ContentView
         set => SetValue(PageSpacingProperty, value);
     }
 
-    /// <summary>Inverts the colors for reading in the dark. Applied while drawing, without rendering again.</summary>
+    /// <summary>
+    /// Inverts the colors of the pages for reading in the dark, and darkens the space around them. Applied while
+    /// drawing, without rendering again. Overlays keep their colors.
+    /// </summary>
     public bool NightMode
     {
         get => (bool)GetValue(NightModeProperty);
@@ -297,8 +327,134 @@ public class PdfViewer : ContentView
         return ScrollToPageAsync(page, animate);
     }
 
-    /// <summary>Sets the zoom factor, clamped between <see cref="MinZoom"/> and <see cref="MaxZoom"/>.</summary>
-    public void ZoomTo(double zoom) => Zoom = Math.Clamp(zoom, MinZoom, MaxZoom);
+    /// <summary>
+    /// Sets the zoom factor, clamped between <see cref="MinZoom"/> and <see cref="MaxZoom"/>, keeping the center of
+    /// the viewer where it is.
+    /// </summary>
+    public void ZoomTo(double zoom) => Zoom = zoom;
+
+    /// <summary>The zoom of a double tap that zooms in, relative to <see cref="MinZoom"/>.</summary>
+    internal const double DoubleTapZoom = 2;
+
+    private double CoerceZoom(double zoom)
+        => double.IsFinite(zoom) && zoom > 0 ? Math.Max(MinZoom, Math.Min(MaxZoom, zoom)) : Zoom;
+
+    private void OnNightModeChanged(bool nightMode)
+    {
+        _drawable.NightMode = nightMode;
+        _canvas.Invalidate();
+    }
+
+    /// <summary>Zooms around the point of a pinch or a double tap, or around the center of the viewer.</summary>
+    private void OnZoomChanged(double oldZoom, double newZoom)
+    {
+        var anchor = _zoomAnchor ?? new Point(Width / 2, Height / 2);
+        _zoomAnchor = null;
+
+        if (PageLayout is not { } layout)
+        {
+            RefreshView();
+            return;
+        }
+
+        var extentChanges = SetExtent(layout.ContentSizeAt(newZoom));
+        var offset = layout.Rezoom(_scrollOffset, anchor, oldZoom, newZoom);
+        _scrollTarget = null;
+        SetScrollOffset(offset);
+        QueueNativeScroll(offset, extentChanges);
+        UpdateCurrentPage(layout);
+    }
+
+    private void OnPinchGesture(object? sender, PinchGestureUpdatedEventArgs e)
+    {
+        switch (e.Status)
+        {
+            case GestureStatus.Started:
+                OnPinchStarted();
+                break;
+            case GestureStatus.Running:
+                // The origin is relative to the scroll content, which is as large as the zoomed document.
+                var anchor = new Point(
+                    (e.ScaleOrigin.X * _extent.Width) - _scrollOffset.X,
+                    (e.ScaleOrigin.Y * _extent.Height) - _scrollOffset.Y);
+                OnPinchUpdated(e.Scale, anchor);
+                break;
+            case GestureStatus.Completed:
+                OnPinchEnded(cancelled: false);
+                break;
+            case GestureStatus.Canceled:
+                OnPinchEnded(cancelled: true);
+                break;
+        }
+    }
+
+    /// <summary>A pinch begins: until it ends, the pages are scaled as they are, without rendering.</summary>
+    internal void OnPinchStarted()
+    {
+        if (PageLayout is null)
+        {
+            return;
+        }
+
+        _pinching = true;
+        _pinchScale = 1;
+        _pinchAnchor = new Point(Width / 2, Height / 2);
+    }
+
+    /// <summary>A pinch moves.</summary>
+    /// <param name="scale">The change of scale since the previous update, as MAUI reports it.</param>
+    /// <param name="anchor">The center of the pinch, in viewer coordinates.</param>
+    internal void OnPinchUpdated(double scale, Point anchor)
+    {
+        if (!_pinching || !double.IsFinite(scale) || scale <= 0)
+        {
+            return;
+        }
+
+        _pinchScale = CoerceZoom(Zoom * _pinchScale * scale) / Zoom;
+        _pinchAnchor = anchor;
+        RefreshView();
+    }
+
+    /// <summary>A pinch ends: the zoom is set, and the pages are rendered again at their new size.</summary>
+    internal void OnPinchEnded(bool cancelled)
+    {
+        if (!_pinching)
+        {
+            return;
+        }
+
+        _pinching = false;
+        var zoom = Zoom * _pinchScale;
+        if (cancelled || Math.Abs(zoom - Zoom) < 1e-6)
+        {
+            RefreshView();
+            return;
+        }
+
+        var before = Zoom;
+        _zoomAnchor = _pinchAnchor;
+        Zoom = zoom;
+        _zoomAnchor = null;
+        if (Zoom == before)
+        {
+            RefreshView();
+        }
+    }
+
+    /// <summary>A double tap zooms in around the point, or back to <see cref="MinZoom"/> when zoomed in.</summary>
+    internal void OnDoubleTapped(Point position)
+    {
+        if (PageLayout is null || _pinching)
+        {
+            return;
+        }
+
+        var zoom = Zoom > MinZoom + 0.01 ? MinZoom : MinZoom * DoubleTapZoom;
+        _zoomAnchor = position;
+        Zoom = zoom;
+        _zoomAnchor = null;
+    }
 
     private void OnCurrentPageChanged(int oldPage, int newPage)
     {
@@ -337,8 +493,11 @@ public class PdfViewer : ContentView
     /// <summary>What draws the pages.</summary>
     internal PageDrawable Drawable => _drawable;
 
-    /// <summary>The scroll offset the pages are drawn at.</summary>
+    /// <summary>The scroll offset of the native scroll view, at <see cref="Zoom"/>.</summary>
     internal Point ScrollOffset => _scrollOffset;
+
+    /// <summary>The size of the scroll content: the document at <see cref="Zoom"/>.</summary>
+    internal Size ScrollExtent => new(_extent.WidthRequest, _extent.HeightRequest);
 
     /// <summary>Pixels per device-independent unit, for the width of the page images. Tests set it.</summary>
     internal double Density
@@ -554,48 +713,62 @@ public class PdfViewer : ContentView
             return;
         }
 
+        _pinching = false;
         PageLayout = layout;
         _drawable.Layout = layout;
         _drawable.PageSizes = _session?.PageSizes ?? [];
-        _scroll.Orientation = layout?.IsHorizontal == true ? ScrollOrientation.Horizontal : ScrollOrientation.Vertical;
 
-        var extent = layout?.ContentSize ?? Size.Zero;
-        var extentChanges = _extent.WidthRequest != extent.Width || _extent.HeightRequest != extent.Height;
-        _extent.WidthRequest = extent.Width;
-        _extent.HeightRequest = extent.Height;
+        var extentChanges = SetExtent(layout?.ContentSizeAt(Zoom) ?? Size.Zero);
 
         if (layout is null)
         {
             _pendingScroll = null;
-            _canvas.Invalidate();
+            RefreshView();
             return;
         }
 
+        var zoom = Zoom;
         double offset;
         var page = Math.Clamp(CurrentPage, 1, layout.Pages.Count);
         if (previous is not null && previous.IsHorizontal == layout.IsHorizontal)
         {
-            var (anchorPage, fraction) = previous.AnchorAt(Along(previous, _scrollOffset));
-            offset = layout.OffsetOf(anchorPage, fraction);
+            var (anchorPage, fraction) = previous.AnchorAt(Along(previous, _scrollOffset), zoom);
+            offset = layout.OffsetOfAnchor(anchorPage, fraction, zoom);
         }
         else
         {
-            offset = layout.OffsetOf(page - 1);
+            offset = layout.OffsetOf(page - 1, zoom);
         }
 
         // The current page stays the same: a different size is not a different place in the document.
         _scrollTarget = (page - 1, offset);
-        var point = ToPoint(layout, offset);
+        var point = layout.ClampOffset(ToPoint(layout, offset, Cross(layout, _scrollOffset)), zoom);
         SetScrollOffset(point);
+        QueueNativeScroll(point, extentChanges);
+    }
 
-        if (_scroll.Handler is not null)
+    /// <summary>Sizes the scroll content; true when the size changes.</summary>
+    private bool SetExtent(Size extent)
+    {
+        var changes = _extent.WidthRequest != extent.Width || _extent.HeightRequest != extent.Height;
+        _extent.WidthRequest = extent.Width;
+        _extent.HeightRequest = extent.Height;
+        return changes;
+    }
+
+    /// <summary>Moves the native scroll view to an offset the viewer already draws at.</summary>
+    private void QueueNativeScroll(Point point, bool extentChanges)
+    {
+        if (_scroll.Handler is null)
         {
-            // The native scroll view clamps to the old extent until its next layout pass.
-            _pendingScroll = point;
-            if (!extentChanges)
-            {
-                ApplyPendingScroll();
-            }
+            return;
+        }
+
+        // The native scroll view clamps to the old extent until its next layout pass.
+        _pendingScroll = point;
+        if (!extentChanges)
+        {
+            ApplyPendingScroll();
         }
     }
 
@@ -619,12 +792,17 @@ public class PdfViewer : ContentView
     {
         SetScrollOffset(offset);
 
-        if (PageLayout is not { } layout || PageCount == 0)
+        if (PageLayout is not { } layout || PageCount == 0 || _pinching)
         {
             return;
         }
 
-        var along = Along(layout, offset);
+        UpdateCurrentPage(layout);
+    }
+
+    private void UpdateCurrentPage(Viewport layout)
+    {
+        var along = Along(layout, _scrollOffset);
         if (_scrollTarget is { } target)
         {
             if (Math.Abs(along - target.Offset) < 1)
@@ -642,7 +820,7 @@ public class PdfViewer : ContentView
             _scrollTarget = null;
         }
 
-        var index = layout.CurrentPageAt(along);
+        var index = layout.CurrentPageAt(along, Zoom);
         if (index >= 0)
         {
             SetCurrentPageFromViewer(index + 1);
@@ -657,9 +835,9 @@ public class PdfViewer : ContentView
             return;
         }
 
-        var offset = layout.OffsetOf(page - 1);
+        var offset = layout.OffsetOf(page - 1, Zoom);
         _scrollTarget = (page - 1, offset);
-        var point = ToPoint(layout, offset);
+        var point = layout.ClampOffset(ToPoint(layout, offset, Cross(layout, _scrollOffset)), Zoom);
 
         if (_scroll.Handler is null)
         {
@@ -687,13 +865,34 @@ public class PdfViewer : ContentView
     private void SetScrollOffset(Point offset)
     {
         _scrollOffset = offset;
+        RefreshView();
+    }
+
+    /// <summary>
+    /// Points the canvas at the current offset and zoom, or, during a pinch, at the zoom of the fingers, then asks
+    /// for the pages it shows and draws again.
+    /// </summary>
+    private void RefreshView()
+    {
+        var zoom = Zoom;
+        var offset = _scrollOffset;
+        if (_pinching && PageLayout is { } layout)
+        {
+            zoom = Zoom * _pinchScale;
+            offset = layout.Rezoom(_scrollOffset, _pinchAnchor, Zoom, zoom, clamp: false);
+        }
+
+        _drawable.Zoom = zoom;
         _drawable.ScrollOffset = offset;
-        RequestPages();
+        RequestPages(offset, zoom);
         _canvas.Invalidate();
     }
 
-    /// <summary>Asks for the visible pages at the resolution of the screen, and for one page on each side.</summary>
-    private void RequestPages()
+    /// <summary>
+    /// Asks for the visible pages at the resolution of the screen, and for one page on each side. During a pinch the
+    /// pages shown follow the fingers, but their width stays that of the current zoom: they are rendered again once.
+    /// </summary>
+    private void RequestPages(Point offset, double shownZoom)
     {
         if (_images is not { } images)
         {
@@ -706,7 +905,7 @@ public class PdfViewer : ContentView
             return;
         }
 
-        var window = new Rect(_scrollOffset, layout.WindowSize);
+        var (window, _) = PageDrawable.WindowAt(layout, offset, layout.WindowSize, shownZoom);
         var (first, last) = layout.VisiblePages(window, nearby: 0);
         if (last < first)
         {
@@ -714,14 +913,14 @@ public class PdfViewer : ContentView
             return;
         }
 
-        var density = Density;
+        var scale = Density * Zoom;
         var from = Math.Max(0, first - 1);
         var to = Math.Min(layout.Pages.Count - 1, last + 1);
         var wanted = new List<PageRequest>(to - from + 1);
         for (var index = from; index <= to; index++)
         {
             // Layout arithmetic leaves 400.00000000000006 where 400 was meant: that is not one more pixel.
-            var width = Math.Max(1, (int)Math.Ceiling((layout.Pages[index].Width * density) - 0.01));
+            var width = Math.Max(1, (int)Math.Ceiling((layout.Pages[index].Width * scale) - 0.01));
             var priority = index >= first && index <= last ? RenderPriority.Visible : RenderPriority.Nearby;
             wanted.Add(new PageRequest(index, width, priority));
         }
@@ -753,7 +952,10 @@ public class PdfViewer : ContentView
 
     private static double Along(Viewport layout, Point offset) => layout.IsHorizontal ? offset.X : offset.Y;
 
-    private static Point ToPoint(Viewport layout, double offset) => layout.IsHorizontal ? new Point(offset, 0) : new Point(0, offset);
+    private static double Cross(Viewport layout, Point offset) => layout.IsHorizontal ? offset.Y : offset.X;
+
+    private static Point ToPoint(Viewport layout, double along, double cross)
+        => layout.IsHorizontal ? new Point(along, cross) : new Point(cross, along);
 
     private static double ReadDensity()
     {

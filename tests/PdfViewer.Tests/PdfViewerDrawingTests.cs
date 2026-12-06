@@ -223,6 +223,204 @@ public sealed class PdfViewerDrawingTests : IDisposable
         Assert.Equal(8, onScreen[0].Bounds.Left, 6);
     }
 
+    [Fact]
+    public async Task ZoomTo_zooms_around_the_center_and_renders_the_pages_again_at_their_new_size()
+    {
+        var (viewer, pages) = await OpenAsync();
+        var layout = Layout(viewer);
+        viewer.OnScrolled(new Point(0, 1000));
+
+        viewer.ZoomTo(2);
+
+        Assert.Equal(2, viewer.Zoom);
+        Assert.Equal(layout.ContentSizeAt(2), viewer.ScrollExtent);
+        Assert.Equal(layout.Rezoom(new Point(0, 1000), new Point(208, 400), 1, 2), viewer.ScrollOffset);
+        Assert.Equal(2, viewer.Drawable.Zoom);
+        await Eventually.TrueAsync(() => Renderer.Started.Any(started => started.Width == 1600), "Nothing was rendered at zoom 2.");
+        Assert.All(viewer.Images!.Pages, index => Assert.InRange(index, 0, 4));
+        Assert.Equal(viewer.CurrentPage, layout.CurrentPageAt(viewer.ScrollOffset.Y, 2) + 1);
+    }
+
+    [Fact]
+    public async Task The_zoom_stays_between_MinZoom_and_MaxZoom()
+    {
+        var (viewer, _) = await OpenAsync();
+
+        viewer.ZoomTo(10);
+        Assert.Equal(5, viewer.Zoom);
+
+        viewer.MaxZoom = 3;
+        Assert.Equal(3, viewer.Zoom);
+
+        viewer.Zoom = 0.2;
+        Assert.Equal(1, viewer.Zoom);
+
+        viewer.Zoom = double.NaN;
+        Assert.Equal(1, viewer.Zoom);
+    }
+
+    [Fact]
+    public async Task A_pinch_scales_the_pages_as_they_are_and_renders_them_once_it_ends()
+    {
+        var (viewer, _) = await OpenAsync();
+        var layout = Layout(viewer);
+        viewer.OnScrolled(new Point(0, 1000));
+        await Eventually.TrueAsync(() => Renderer.Started.Count >= 3);
+        var anchor = new Point(100, 300);
+
+        viewer.OnPinchStarted();
+        viewer.OnPinchUpdated(1.5, anchor);
+        viewer.OnPinchUpdated(4 / 3d, anchor);
+
+        // While pinching: drawn at zoom 2, the viewer and the scroll view still at zoom 1, nothing rendered.
+        var live = layout.Rezoom(new Point(0, 1000), anchor, 1, 2, clamp: false);
+        Assert.Equal(2, viewer.Drawable.Zoom, 6);
+        Assert.Equal(live.Y, viewer.Drawable.ScrollOffset.Y, 6);
+        Assert.Equal(1, viewer.Zoom);
+        Assert.Equal(new Point(0, 1000), viewer.ScrollOffset);
+        await Eventually.StillAsync(() => Renderer.Started.All(started => started.Width == 800));
+
+        viewer.OnPinchEnded(cancelled: false);
+
+        Assert.Equal(2, viewer.Zoom, 6);
+        Assert.Equal(layout.ClampOffset(live, 2), viewer.ScrollOffset);
+        Assert.Equal(viewer.ScrollOffset, viewer.Drawable.ScrollOffset);
+        await Eventually.TrueAsync(() => Renderer.Started.Any(started => started.Width == 1600), "Nothing was rendered after the pinch.");
+    }
+
+    [Fact]
+    public async Task A_cancelled_pinch_puts_the_pages_back()
+    {
+        var (viewer, _) = await OpenAsync();
+
+        viewer.OnPinchStarted();
+        viewer.OnPinchUpdated(3, new Point(100, 100));
+        viewer.OnPinchEnded(cancelled: true);
+
+        Assert.Equal(1, viewer.Zoom);
+        Assert.Equal(1, viewer.Drawable.Zoom);
+        Assert.Equal(Point.Zero, viewer.Drawable.ScrollOffset);
+    }
+
+    [Fact]
+    public async Task A_pinch_stops_at_MaxZoom()
+    {
+        var (viewer, _) = await OpenAsync();
+
+        viewer.OnPinchStarted();
+        viewer.OnPinchUpdated(10, new Point(100, 100));
+        Assert.Equal(5, viewer.Drawable.Zoom, 6);
+
+        // Back from the limit at once, not after undoing the extra scale.
+        viewer.OnPinchUpdated(0.5, new Point(100, 100));
+        Assert.Equal(2.5, viewer.Drawable.Zoom, 6);
+        viewer.OnPinchEnded(cancelled: false);
+        Assert.Equal(2.5, viewer.Zoom, 6);
+    }
+
+    [Fact]
+    public async Task A_double_tap_zooms_in_around_the_point_and_a_second_one_zooms_back_out()
+    {
+        var (viewer, _) = await OpenAsync();
+        var layout = Layout(viewer);
+        var tap = new Point(300, 200);
+
+        viewer.OnDoubleTapped(tap);
+
+        Assert.Equal(2, viewer.Zoom);
+        Assert.Equal(layout.Rezoom(Point.Zero, tap, 1, 2), viewer.ScrollOffset);
+
+        viewer.OnDoubleTapped(tap);
+
+        Assert.Equal(1, viewer.Zoom);
+        Assert.Equal(Point.Zero, viewer.ScrollOffset);
+    }
+
+    [Fact]
+    public async Task GoToPageAsync_at_a_zoom_keeps_the_horizontal_position()
+    {
+        var (viewer, _) = await OpenAsync();
+        viewer.ZoomTo(2);
+        viewer.OnScrolled(new Point(300, viewer.ScrollOffset.Y));
+
+        await viewer.GoToPageAsync(8);
+
+        Assert.Equal(new Point(300, Layout(viewer).OffsetOf(7, zoom: 2)), viewer.ScrollOffset);
+        Assert.Equal(8, viewer.CurrentPage);
+    }
+
+    [Fact]
+    public async Task A_new_size_keeps_the_zoom_and_the_place()
+    {
+        var (viewer, _) = await OpenAsync();
+        viewer.ZoomTo(2);
+        var portrait = Layout(viewer);
+        viewer.OnScrolled(new Point(0, 2 * (portrait.Pages[6].Top + 100)));
+
+        Arrange(viewer, 816, 400);
+
+        var landscape = Layout(viewer);
+        Assert.Equal(2, viewer.Zoom);
+        Assert.Equal(landscape.ContentSizeAt(2), viewer.ScrollExtent);
+        var fraction = 100 / portrait.Pages[6].Height;
+        Assert.Equal(2 * (landscape.Pages[6].Top + (fraction * landscape.Pages[6].Height)), viewer.ScrollOffset.Y, 6);
+    }
+
+    [Fact]
+    public async Task Night_mode_inverts_the_pages_while_drawing_and_darkens_the_background()
+    {
+        var (viewer, _) = await OpenAsync();
+        await Eventually.TrueAsync(() => viewer.Images!.Get(0) is not null);
+        var rendered = Renderer.Started.Count;
+
+        var (day, dayCalls) = RecordingCanvas.Create();
+        viewer.Drawable.Draw(day, new RectF(0, 0, 416, 800));
+        Assert.Empty(dayCalls.Of("set_BlendMode"));
+        Assert.Equal(PageDrawable.DayBackground, dayCalls.Of("set_FillColor").First()[0]);
+
+        viewer.NightMode = true;
+        var (night, nightCalls) = RecordingCanvas.Create();
+        viewer.Drawable.Draw(night, new RectF(0, 0, 416, 800));
+
+        Assert.Equal(PageDrawable.NightBackground, nightCalls.Of("set_FillColor").First()[0]);
+        var blend = nightCalls.Calls.FindIndex(call => call.Name == "set_BlendMode");
+        Assert.Equal(BlendMode.Difference, nightCalls.Calls[blend].Args[0]);
+        Assert.Equal(("set_FillColor", (object?)Colors.White), (nightCalls.Calls[blend + 1].Name, nightCalls.Calls[blend + 1].Args[0]));
+        var page = Layout(viewer).Pages[0];
+        Assert.Equal(
+            [(float)page.X, (float)page.Y, (float)page.Width, (float)page.Height],
+            nightCalls.Calls[blend + 2].Args.Cast<float>());
+
+        // Drawing only: no page is rendered again.
+        await Eventually.StillAsync(() => Renderer.Started.Count == rendered);
+    }
+
+    [Fact]
+    public async Task Overlays_draw_in_PDF_points_at_the_current_zoom()
+    {
+        var (viewer, _) = await OpenAsync();
+        var overlay = new RecordingOverlay();
+        viewer.Overlays.Add(overlay);
+        viewer.ZoomTo(2);
+
+        var (canvas, calls) = RecordingCanvas.Create();
+        viewer.Drawable.Draw(canvas, new RectF(0, 0, 416, 800));
+
+        // Zoomed around the center: the lower half of page 1 and the top of page 2.
+        Assert.Equal([0, 1], overlay.Pages.Select(page => page.PageIndex));
+        Assert.All(overlay.Pages, context => Assert.Equal(2, context.Zoom));
+        Assert.All(overlay.Pages, context => Assert.Equal(new Size(595, 842), context.PageSize));
+        var scale = calls.Of("Scale").First();
+        Assert.Equal(2 * 400 / 595f, (float)scale[0]!, 3);
+    }
+
+    private sealed class RecordingOverlay : IPdfPageOverlay
+    {
+        public List<PdfPageContext> Pages { get; } = [];
+
+        public void Draw(ICanvas canvas, PdfPageContext page) => Pages.Add(page);
+    }
+
     private sealed class FolderFileSystem(string root) : IAppFileSystem
     {
         public string AppDataDirectory => root;

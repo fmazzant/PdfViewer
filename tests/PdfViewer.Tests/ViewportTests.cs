@@ -139,7 +139,7 @@ public class ViewportTests
 
         Assert.Equal(10, page);
         Assert.Equal(0.25, fraction, 6);
-        Assert.Equal(landscape.Pages[10].Top + landscape.Pages[10].Height / 4, landscape.OffsetOf(page, fraction), 6);
+        Assert.Equal(landscape.Pages[10].Top + landscape.Pages[10].Height / 4, landscape.OffsetOfAnchor(page, fraction), 6);
     }
 
     [Fact]
@@ -151,5 +151,54 @@ public class ViewportTests
         Assert.False(viewport.SameAs(Document(5, A4, new Size(416, 801))));
         Assert.False(viewport.SameAs(Document(6, A4, new Size(416, 800))));
         Assert.False(Document(5, A4, new Size(816, 400)).SameAs(Document(5, A4, new Size(816, 400), PdfFitMode.Page)));
+    }
+
+    [Fact]
+    public void Zooming_keeps_the_content_under_the_anchor()
+    {
+        var viewport = Document(20, A4, new Size(416, 800));
+
+        var offset = viewport.Rezoom(new Point(0, 1000), new Point(208, 400), from: 1, to: 2);
+
+        // The point under the anchor was (208, 1400) at zoom 1: (416, 2800) at zoom 2, still at (208, 400) on screen.
+        Assert.Equal(new Point(208, 2400), offset);
+        Assert.Equal(new Point(0, 1000), viewport.Rezoom(offset, new Point(208, 400), from: 2, to: 1));
+    }
+
+    [Fact]
+    public void Zooming_stays_within_the_content_unless_asked_not_to()
+    {
+        var viewport = Document(20, A4, new Size(416, 800));
+
+        Assert.Equal(new Point(0, 0), viewport.Rezoom(new Point(0, 0), new Point(400, 10), from: 2, to: 1));
+        Assert.True(viewport.Rezoom(new Point(0, 0), new Point(400, 10), from: 2, to: 1, clamp: false).X < 0);
+        var clamped = viewport.ClampOffset(new Point(1000, 1e9), 2);
+        Assert.Equal(416, clamped.X, 6);
+        Assert.Equal(viewport.MaxOffsetAt(2), clamped.Y, 6);
+    }
+
+    [Fact]
+    public void Content_smaller_than_the_viewer_is_centered()
+    {
+        var viewport = Document(1, A4, new Size(416, 800));
+
+        Assert.Equal(new Point(0, (800 - viewport.ContentSize.Height) / 2), viewport.OriginAt(1));
+        Assert.Equal(104, viewport.OriginAt(0.5).X, 6);
+        Assert.Equal(Point.Zero, viewport.OriginAt(2));
+    }
+
+    [Fact]
+    public void Offsets_and_the_current_page_follow_the_zoom()
+    {
+        var viewport = Document(20, A4, new Size(416, 800));
+
+        Assert.Equal(2 * (viewport.Pages[5].Top - 8), viewport.OffsetOf(5, zoom: 2), 6);
+        Assert.Equal(5, viewport.CurrentPageAt(viewport.OffsetOf(5, zoom: 2), zoom: 2));
+        Assert.Equal(19, viewport.CurrentPageAt(viewport.MaxOffsetAt(2), zoom: 2));
+        Assert.Equal(viewport.ContentSize.Height * 2, viewport.ContentSizeAt(2).Height, 6);
+
+        var (page, fraction) = viewport.AnchorAt(2 * (viewport.Pages[7].Top + 100), zoom: 2);
+        Assert.Equal(7, page);
+        Assert.Equal(3 * (viewport.Pages[7].Top + 100), viewport.OffsetOfAnchor(page, fraction, zoom: 3), 6);
     }
 }

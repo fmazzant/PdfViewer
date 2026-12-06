@@ -6,16 +6,25 @@ namespace Mafesoft.Maui.PdfViewer;
 
 /// <summary>
 /// Draws the pages that fall inside the window: a white page with a thin border, the image of the page as soon as
-/// it arrives (scaled while a sharper one is on its way), then the overlays, in PDF points.
+/// it arrives (scaled while a sharper one is on its way, as during a pinch), then the overlays, in PDF points.
 /// </summary>
 /// <remarks>
+/// <para>
 /// The drawable sits behind a native scroll view that only provides the scroll extent and the scrolling itself, so
 /// a document of any length costs one canvas the size of the viewer.
+/// </para>
+/// <para>
+/// Night mode inverts the colors of each page while drawing: a white fill in <see cref="BlendMode.Difference"/>
+/// over the page, so it needs no new rendering. Overlays are drawn after it and keep their colors.
+/// </para>
 /// </remarks>
 internal sealed class PageDrawable : IDrawable
 {
-    private static readonly Color PageColor = Colors.White;
-    private static readonly Color BorderColor = Color.FromArgb("#33000000");
+    internal static readonly Color DayBackground = Color.FromArgb("#E6E6E6");
+    internal static readonly Color NightBackground = Color.FromArgb("#1E1E1E");
+    private static readonly Color DayBorder = Color.FromArgb("#33000000");
+    private static readonly Color NightBorder = Color.FromArgb("#33FFFFFF");
+    private static readonly Color NightPlaceholder = Colors.Black;
 
     /// <summary>The pages laid out for the current size; nothing is drawn without it.</summary>
     public Viewport? Layout { get; set; }
@@ -26,29 +35,47 @@ internal sealed class PageDrawable : IDrawable
     /// <summary>The images of the pages around the window.</summary>
     public PageImageSet? Images { get; set; }
 
-    /// <summary>The scroll offset: the top-left corner of the window, in content coordinates.</summary>
+    /// <summary>The scroll offset: the top-left corner of the window, in the zoomed content.</summary>
     public Point ScrollOffset { get; set; }
 
-    /// <summary>The zoom passed to the overlays.</summary>
+    /// <summary>The zoom the pages are drawn at; during a pinch, ahead of the viewer's own.</summary>
     public double Zoom { get; set; } = 1;
 
-    /// <summary>The color around the pages.</summary>
-    public Color Background { get; set; } = Color.FromArgb("#E6E6E6");
+    /// <summary>The color around the pages by day.</summary>
+    public Color Background { get; set; } = DayBackground;
+
+    /// <summary>Inverts the colors of the pages and darkens the space around them.</summary>
+    public bool NightMode { get; set; }
 
     /// <summary>The layers drawn over each page.</summary>
     public IEnumerable<IPdfPageOverlay> Overlays { get; set; } = [];
 
-    /// <summary>The pages inside a window of the given size at the scroll offset, with their bounds on screen.</summary>
-    public static IEnumerable<(int PageIndex, Rect Bounds)> PagesOnScreen(Viewport layout, Point scrollOffset, Size windowSize)
+    /// <summary>
+    /// The window in layout coordinates (zoom 1) for a scroll offset and a zoom, and the offset of the content on
+    /// screen, which is the scroll offset less the margin of content smaller than the viewer.
+    /// </summary>
+    public static (Rect Window, Point Shown) WindowAt(Viewport layout, Point scrollOffset, Size windowSize, double zoom)
     {
-        var window = new Rect(scrollOffset, windowSize);
+        var origin = layout.OriginAt(zoom);
+        var shown = new Point(scrollOffset.X - origin.X, scrollOffset.Y - origin.Y);
+        return (new Rect(shown.X / zoom, shown.Y / zoom, windowSize.Width / zoom, windowSize.Height / zoom), shown);
+    }
+
+    /// <summary>The pages inside a window of the given size at the scroll offset and zoom, with their bounds on screen.</summary>
+    public static IEnumerable<(int PageIndex, Rect Bounds)> PagesOnScreen(Viewport layout, Point scrollOffset, Size windowSize, double zoom = 1)
+    {
+        var (window, shown) = WindowAt(layout, scrollOffset, windowSize, zoom);
         var (first, last) = layout.VisiblePages(window, nearby: 0);
         for (var index = first; index <= last; index++)
         {
             var page = layout.Pages[index];
             if (page.IntersectsWith(window))
             {
-                yield return (index, page.Offset(-scrollOffset.X, -scrollOffset.Y));
+                yield return (index, new Rect(
+                    (page.X * zoom) - shown.X,
+                    (page.Y * zoom) - shown.Y,
+                    page.Width * zoom,
+                    page.Height * zoom));
             }
         }
     }
@@ -56,7 +83,7 @@ internal sealed class PageDrawable : IDrawable
     /// <inheritdoc />
     public void Draw(ICanvas canvas, RectF dirtyRect)
     {
-        canvas.FillColor = Background;
+        canvas.FillColor = NightMode ? NightBackground : Background;
         canvas.FillRectangle(dirtyRect);
 
         if (Layout is not { } layout)
@@ -65,7 +92,7 @@ internal sealed class PageDrawable : IDrawable
         }
 
         var window = new Size(dirtyRect.Right, dirtyRect.Bottom);
-        foreach (var (pageIndex, bounds) in PagesOnScreen(layout, ScrollOffset, window))
+        foreach (var (pageIndex, bounds) in PagesOnScreen(layout, ScrollOffset, window, Zoom))
         {
             DrawPage(canvas, pageIndex, bounds);
         }
@@ -78,15 +105,29 @@ internal sealed class PageDrawable : IDrawable
         var width = (float)bounds.Width;
         var height = (float)bounds.Height;
 
-        canvas.FillColor = PageColor;
-        canvas.FillRectangle(x, y, width, height);
-
         if (Images?.Get(pageIndex) is { } image)
         {
+            canvas.FillColor = Colors.White;
+            canvas.FillRectangle(x, y, width, height);
             canvas.DrawImage(image.Image, x, y, width, height);
+
+            if (NightMode)
+            {
+                // White minus each pixel: black text on white paper becomes light text on black.
+                canvas.SaveState();
+                canvas.BlendMode = BlendMode.Difference;
+                canvas.FillColor = Colors.White;
+                canvas.FillRectangle(x, y, width, height);
+                canvas.RestoreState();
+            }
+        }
+        else
+        {
+            canvas.FillColor = NightMode ? NightPlaceholder : Colors.White;
+            canvas.FillRectangle(x, y, width, height);
         }
 
-        canvas.StrokeColor = BorderColor;
+        canvas.StrokeColor = NightMode ? NightBorder : DayBorder;
         canvas.StrokeSize = 1;
         canvas.DrawRectangle(x, y, width, height);
 
