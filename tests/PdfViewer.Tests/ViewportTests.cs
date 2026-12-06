@@ -81,4 +81,75 @@ public class ViewportTests
         Assert.Equal((0, -1), viewport.VisiblePages(new Rect(0, 0, 416, 800)));
         Assert.Equal(-1, viewport.PageAt(0));
     }
+
+    private static Viewport Document(int pages, Size page, Size window, PdfFitMode fit = PdfFitMode.Width)
+        => Viewport.Create(Enumerable.Repeat(page, pages).ToArray(), window, spacing: 8, PdfScrollMode.Vertical, fit);
+
+    [Fact]
+    public void The_offset_of_a_page_shows_it_with_the_spacing_before_it()
+    {
+        var viewport = Document(20, A4, new Size(416, 800));
+
+        Assert.Equal(0, viewport.OffsetOf(0));
+        Assert.Equal(viewport.Pages[3].Top - 8, viewport.OffsetOf(3), 6);
+        Assert.Equal(viewport.ContentSize.Height - 800, viewport.MaxOffset, 6);
+        Assert.Equal(viewport.MaxOffset, viewport.OffsetOf(19), 6);
+    }
+
+    [Fact]
+    public void A_document_that_fits_does_not_scroll()
+    {
+        var viewport = Document(1, A4Landscape, new Size(416, 800));
+
+        Assert.Equal(0, viewport.MaxOffset);
+        Assert.Equal(0, viewport.OffsetOf(0));
+        Assert.Equal(0, viewport.CurrentPageAt(0));
+    }
+
+    [Fact]
+    public void The_current_page_is_the_one_that_takes_most_of_the_window()
+    {
+        var viewport = Document(20, A4, new Size(416, 800));
+
+        Assert.Equal(0, viewport.CurrentPageAt(0));
+        Assert.Equal(5, viewport.CurrentPageAt(viewport.OffsetOf(5)));
+
+        // 166 units of page 5 are left on screen, page 6 is whole.
+        Assert.Equal(6, viewport.CurrentPageAt(viewport.Pages[5].Top + 400));
+        Assert.Equal(19, viewport.CurrentPageAt(viewport.MaxOffset));
+    }
+
+    [Fact]
+    public void Of_two_whole_pages_on_screen_the_first_one_is_current()
+    {
+        // Landscape pages: almost three fit in the window.
+        var viewport = Document(20, A4Landscape, new Size(416, 800));
+
+        Assert.Equal(3, viewport.CurrentPageAt(viewport.OffsetOf(3)));
+    }
+
+    [Fact]
+    public void An_anchor_finds_the_same_place_after_a_new_layout()
+    {
+        var portrait = Document(20, A4, new Size(416, 800));
+        var offset = portrait.Pages[10].Top + portrait.Pages[10].Height / 4;
+
+        var (page, fraction) = portrait.AnchorAt(offset);
+        var landscape = Document(20, A4, new Size(816, 400));
+
+        Assert.Equal(10, page);
+        Assert.Equal(0.25, fraction, 6);
+        Assert.Equal(landscape.Pages[10].Top + landscape.Pages[10].Height / 4, landscape.OffsetOf(page, fraction), 6);
+    }
+
+    [Fact]
+    public void Two_layouts_of_the_same_pages_for_the_same_window_are_the_same()
+    {
+        var viewport = Document(5, A4, new Size(416, 800));
+
+        Assert.True(viewport.SameAs(Document(5, A4, new Size(416, 800))));
+        Assert.False(viewport.SameAs(Document(5, A4, new Size(416, 801))));
+        Assert.False(viewport.SameAs(Document(6, A4, new Size(416, 800))));
+        Assert.False(Document(5, A4, new Size(816, 400)).SameAs(Document(5, A4, new Size(816, 400), PdfFitMode.Page)));
+    }
 }

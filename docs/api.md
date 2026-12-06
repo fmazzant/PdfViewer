@@ -11,7 +11,7 @@ All of them are bindable.
 | Property | Type | Default | Description |
 |---|---|---|---|
 | `Source` | `PdfSource` | null | The document to show |
-| `CurrentPage` | `int` | 1 | The current page, starting from 1. Two-way by default |
+| `CurrentPage` | `int` | 1 | The current page, starting from 1: the one that takes most of the window. Two-way by default; setting it scrolls to the page |
 | `PageCount` | `int` | 0 | Read-only. Number of pages of the open document |
 | `Zoom` | `double` | 1 | Zoom factor |
 | `MinZoom` | `double` | 1 | Smallest zoom factor |
@@ -45,7 +45,7 @@ The enums carry the `Pdf` prefix so they do not clash with `Microsoft.Maui.Contr
 | Method | Description |
 |---|---|
 | `LoadAsync(PdfSource, CancellationToken)` | Opens a document. Same as setting `Source`, but awaitable: it ends when `DocumentLoaded` or `LoadFailed` is raised, and does not throw for a document that cannot be opened |
-| `GoToPageAsync(int page, bool animate = true)` | Scrolls to a page, starting from 1; out-of-range values are clamped |
+| `GoToPageAsync(int page, bool animate = true)` | Scrolls to a page, starting from 1; out-of-range values are clamped. Ends when the page is on screen. Setting `CurrentPage` scrolls too, without animation |
 | `ZoomTo(double zoom)` | Sets the zoom, clamped between `MinZoom` and `MaxZoom` |
 
 ## PdfThumbnails

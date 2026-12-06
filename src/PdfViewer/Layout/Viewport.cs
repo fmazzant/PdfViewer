@@ -10,10 +10,12 @@ internal sealed class Viewport
     private readonly Rect[] _pages;
     private readonly bool _horizontal;
 
-    private Viewport(Rect[] pages, Size contentSize, bool horizontal)
+    private Viewport(Rect[] pages, Size contentSize, Size windowSize, double spacing, bool horizontal)
     {
         _pages = pages;
         ContentSize = contentSize;
+        WindowSize = windowSize;
+        Spacing = spacing;
         _horizontal = horizontal;
     }
 
@@ -22,6 +24,20 @@ internal sealed class Viewport
 
     /// <summary>The size of the whole scrollable content at zoom 1.</summary>
     public Size ContentSize { get; }
+
+    /// <summary>The size of the viewer the pages were laid out for.</summary>
+    public Size WindowSize { get; }
+
+    /// <summary>The space between pages.</summary>
+    public double Spacing { get; }
+
+    /// <summary>True when pages are side by side and the content scrolls horizontally.</summary>
+    public bool IsHorizontal => _horizontal;
+
+    /// <summary>The largest scroll offset along the scroll axis; 0 when the whole content fits in the viewer.</summary>
+    public double MaxOffset => Math.Max(0, _horizontal
+        ? ContentSize.Width - WindowSize.Width
+        : ContentSize.Height - WindowSize.Height);
 
     /// <summary>Lays out the pages.</summary>
     /// <param name="pageSizes">The size of each page, in PDF points.</param>
@@ -82,7 +98,7 @@ internal sealed class Viewport
             ? new Size(position, Math.Max(crossExtent, available.Height))
             : new Size(Math.Max(crossExtent, available.Width), position);
 
-        return new Viewport(pages, content, horizontal);
+        return new Viewport(pages, content, available, spacing, horizontal);
     }
 
     /// <summary>
@@ -113,6 +129,88 @@ internal sealed class Viewport
 
     /// <summary>The page shown at a scroll offset: the first one whose end is past the offset.</summary>
     public int PageAt(double offset) => _pages.Length == 0 ? -1 : FirstEndingAfter(offset);
+
+    /// <summary>True when both lay out the same pages at the same places, for the same window.</summary>
+    public bool SameAs(Viewport other)
+        => other._horizontal == _horizontal
+            && other.WindowSize == WindowSize
+            && other.Spacing == Spacing
+            && other.ContentSize == ContentSize
+            && other._pages.AsSpan().SequenceEqual(_pages);
+
+    /// <summary>The scroll offset that shows a page from its start, with the spacing before it, within the content.</summary>
+    public double OffsetOf(int pageIndex)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(pageIndex);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(pageIndex, _pages.Length);
+        return Math.Clamp(Start(_pages[pageIndex]) - Spacing, 0, MaxOffset);
+    }
+
+    /// <summary>
+    /// The current page at a scroll offset: the first page at the start of the content, the last one at its end,
+    /// otherwise the page that takes most of the window (the earlier one on a tie). -1 when there are no pages.
+    /// </summary>
+    public int CurrentPageAt(double offset)
+    {
+        if (_pages.Length == 0)
+        {
+            return -1;
+        }
+
+        if (offset <= 0)
+        {
+            return 0;
+        }
+
+        if (offset >= MaxOffset - 0.5)
+        {
+            return _pages.Length - 1;
+        }
+
+        var end = offset + (_horizontal ? WindowSize.Width : WindowSize.Height);
+        var best = FirstEndingAfter(offset);
+        var bestShown = 0d;
+        for (var index = best; index < _pages.Length && Start(_pages[index]) < end; index++)
+        {
+            var shown = Math.Min(End(_pages[index]), end) - Math.Max(Start(_pages[index]), offset);
+            if (shown > bestShown)
+            {
+                best = index;
+                bestShown = shown;
+            }
+        }
+
+        return best;
+    }
+
+    /// <summary>
+    /// Where the window starts, as a page and a fraction of it, to scroll to the same place after the pages are
+    /// laid out again, e.g. when the device rotates.
+    /// </summary>
+    public (int PageIndex, double Fraction) AnchorAt(double offset)
+    {
+        if (_pages.Length == 0)
+        {
+            return (0, 0);
+        }
+
+        var index = FirstEndingAfter(offset);
+        var page = _pages[index];
+        var extent = End(page) - Start(page);
+        return (index, extent > 0 ? Math.Clamp((offset - Start(page)) / extent, -1, 1) : 0);
+    }
+
+    /// <summary>The scroll offset of an anchor returned by <see cref="AnchorAt"/>, within the content.</summary>
+    public double OffsetOf(int pageIndex, double fraction)
+    {
+        if (_pages.Length == 0)
+        {
+            return 0;
+        }
+
+        var page = _pages[Math.Clamp(pageIndex, 0, _pages.Length - 1)];
+        return Math.Clamp(Start(page) + fraction * (End(page) - Start(page)), 0, MaxOffset);
+    }
 
     private double Start(Rect r) => _horizontal ? r.Left : r.Top;
 

@@ -9,7 +9,7 @@
         <Label Text="{Binding Source={x:Reference Viewer}, Path=PageCount, StringFormat='Pages: {0}'}"
                Margin="16,8" />
 
-        <!-- Level 1: one line. The rendering engine arrives in 1.0.0; until then the viewer is empty. -->
+        <!-- Level 1: one line. -->
         <pdf:PdfViewer x:Name="Viewer"
                        Grid.Row="1"
                        Source="sample.pdf"
