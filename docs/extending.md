@@ -19,6 +19,8 @@ builder.UsePdfViewer(o => o.UseRenderer<MyRenderer>());
 
 Page indexes start from 0. Calls for one document are serialized on a single worker, so implementations do not need to be thread-safe. This leaves room for an alternative package built on a cross-platform engine (for example PDFium), for apps that want identical text search everywhere and accept one more native library.
 
+When a document cannot be opened, throw `PdfLoadException` with its reason: `WrongPassword` makes the viewer raise `PasswordRequested` and call `OpenAsync` again with the password, `NotSupported` and `Corrupted` end in `LoadFailed`. Any other exception from `OpenAsync` is reported as `Corrupted`.
+
 ## Custom sources
 
 A resolver turns a source into a local, seekable file:
@@ -34,6 +36,8 @@ builder.UsePdfViewer(o => o.AddSourceResolver<CompanyApiResolver>());
 ```
 
 Resolvers are created by the dependency injection container and tried in registration order, before the built-in ones. Useful for authenticated downloads, files encrypted on the device or documents served by a company API.
+
+A resolver can also open the sources that the built-in ones do not handle yet: in 1.0.0 they open files and app assets, and streams, URLs and bytes arrive in 1.1.0. Throw `PdfLoadException` for a precise reason; any other exception is reported as `NotFound`, or `Network` for an `HttpRequestException`. App assets are copied once to `{CacheDirectory}/PdfViewer/documents`, named by the hash of their content.
 
 ## Overlays
 

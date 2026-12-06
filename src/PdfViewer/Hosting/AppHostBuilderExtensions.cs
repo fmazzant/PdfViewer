@@ -26,6 +26,8 @@ public static class AppHostBuilderExtensions
         var options = new PdfViewerOptions(builder.Services);
         configure?.Invoke(options);
         builder.Services.TryAddSingleton(options);
+        builder.Services.TryAddSingleton<Mafesoft.Maui.PdfViewer.Sources.IAppFileSystem, Mafesoft.Maui.PdfViewer.Sources.MauiAppFileSystem>();
+        builder.Services.TryAddSingleton<Mafesoft.Maui.PdfViewer.Sources.DocumentLoader>();
 
 #if ANDROID
         builder.Services.TryAddTransient<IPdfPageRenderer, Mafesoft.Maui.PdfViewer.Platforms.AndroidPdfRenderer>();
