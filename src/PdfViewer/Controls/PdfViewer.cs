@@ -69,6 +69,16 @@ public class PdfViewer : ContentView
         nameof(NightMode), typeof(bool), typeof(PdfViewer), false,
         propertyChanged: static (b, _, n) => ((PdfViewer)b).OnNightModeChanged((bool)n));
 
+    /// <summary>Bindable property for <see cref="BackgroundImageSource"/>.</summary>
+    public static readonly BindableProperty BackgroundImageSourceProperty = BindableProperty.Create(
+        nameof(BackgroundImageSource), typeof(ImageSource), typeof(PdfViewer), null,
+        propertyChanged: static (b, _, n) => ((PdfViewer)b).OnBackgroundImageChanged((ImageSource?)n));
+
+    /// <summary>Bindable property for <see cref="BackgroundImageAspect"/>.</summary>
+    public static readonly BindableProperty BackgroundImageAspectProperty = BindableProperty.Create(
+        nameof(BackgroundImageAspect), typeof(Aspect), typeof(PdfViewer), Aspect.AspectFill,
+        propertyChanged: static (b, _, n) => ((PdfViewer)b)._backgroundImage.Aspect = (Aspect)n);
+
     /// <summary>Bindable property for <see cref="ShowThumbnailsButton"/>.</summary>
     public static readonly BindableProperty ShowThumbnailsButtonProperty = BindableProperty.Create(
         nameof(ShowThumbnailsButton), typeof(bool), typeof(PdfViewer), true,
@@ -103,6 +113,7 @@ public class PdfViewer : ContentView
 
     private readonly PageDrawable _drawable = new();
     private readonly GraphicsView _canvas;
+    private readonly Image _backgroundImage;
     private readonly ScrollView _scroll;
     private readonly BoxView _extent;
     private readonly Grid _pagesArea;
@@ -168,7 +179,10 @@ public class PdfViewer : ContentView
         // Both directions: zoomed in, a page is wider and taller than the viewer.
         _scroll = new ScrollView { Content = _extent, Orientation = ScrollOrientation.Both };
         _scroll.Scrolled += (_, e) => OnScrolled(new Point(e.ScrollX, e.ScrollY));
-        _pagesArea = new Grid { Children = { _canvas, _scroll } };
+
+        // Behind the canvas, which leaves the space around the pages unpainted while there is an image.
+        _backgroundImage = new Image { Aspect = Aspect.AspectFill, InputTransparent = true, IsVisible = false };
+        _pagesArea = new Grid { Children = { _backgroundImage, _canvas, _scroll } };
 
         // The built-in thumbnails: the same control an app can place itself, opened by a round button in a corner.
         _panel = new PdfThumbnails { IsVisible = false };
@@ -269,6 +283,22 @@ public class PdfViewer : ContentView
     {
         get => (bool)GetValue(NightModeProperty);
         set => SetValue(NightModeProperty, value);
+    }
+
+    /// <summary>
+    /// An image behind the pages, in place of the background color; also in night mode. Null, the default, for none.
+    /// </summary>
+    public ImageSource? BackgroundImageSource
+    {
+        get => (ImageSource?)GetValue(BackgroundImageSourceProperty);
+        set => SetValue(BackgroundImageSourceProperty, value);
+    }
+
+    /// <summary>How <see cref="BackgroundImageSource"/> fills the viewer. Default: <see cref="Aspect.AspectFill"/>.</summary>
+    public Aspect BackgroundImageAspect
+    {
+        get => (Aspect)GetValue(BackgroundImageAspectProperty);
+        set => SetValue(BackgroundImageAspectProperty, value);
     }
 
     /// <summary>Shows the button that opens the thumbnails panel. Default: true.</summary>
@@ -389,6 +419,14 @@ public class PdfViewer : ContentView
 
     private double CoerceZoom(double zoom)
         => double.IsFinite(zoom) && zoom > 0 ? Math.Max(MinZoom, Math.Min(MaxZoom, zoom)) : Zoom;
+
+    private void OnBackgroundImageChanged(ImageSource? source)
+    {
+        _backgroundImage.Source = source;
+        _backgroundImage.IsVisible = source is not null;
+        _drawable.FillsBackground = source is null;
+        _canvas.Invalidate();
+    }
 
     private void OnNightModeChanged(bool nightMode)
     {
@@ -543,6 +581,9 @@ public class PdfViewer : ContentView
 
     /// <summary>What draws the pages.</summary>
     internal PageDrawable Drawable => _drawable;
+
+    /// <summary>The image behind the pages.</summary>
+    internal Image BackgroundImage => _backgroundImage;
 
     /// <summary>Raised when a document is opened or closed: <see cref="Session"/> changed.</summary>
     internal event EventHandler? SessionChanged;

@@ -20,7 +20,7 @@ namespace Mafesoft.Maui.PdfViewer;
 /// </remarks>
 internal sealed class PageDrawable : IDrawable
 {
-    internal static readonly Color DayBackground = Color.FromArgb("#E6E6E6");
+    internal static readonly Color DayBackground = Color.FromArgb("#555555");
     internal static readonly Color NightBackground = Color.FromArgb("#1E1E1E");
     private static readonly Color DayBorder = Color.FromArgb("#33000000");
     private static readonly Color NightBorder = Color.FromArgb("#33FFFFFF");
@@ -46,6 +46,9 @@ internal sealed class PageDrawable : IDrawable
 
     /// <summary>The color around the pages at night.</summary>
     public Color NightBackgroundColor { get; set; } = NightBackground;
+
+    /// <summary>Fills the space around the pages; off when an image behind the canvas shows through.</summary>
+    public bool FillsBackground { get; set; } = true;
 
     /// <summary>Inverts the colors of the pages and darkens the space around them.</summary>
     public bool NightMode { get; set; }
@@ -92,8 +95,11 @@ internal sealed class PageDrawable : IDrawable
     /// <inheritdoc />
     public void Draw(ICanvas canvas, RectF dirtyRect)
     {
-        canvas.FillColor = NightMode ? NightBackgroundColor : Background;
-        canvas.FillRectangle(dirtyRect);
+        if (FillsBackground)
+        {
+            canvas.FillColor = NightMode ? NightBackgroundColor : Background;
+            canvas.FillRectangle(dirtyRect);
+        }
 
         if (Layout is not { } layout)
         {

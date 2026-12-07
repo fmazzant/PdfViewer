@@ -367,6 +367,28 @@ public sealed class PdfViewerDrawingTests : IDisposable
     }
 
     [Fact]
+    public async Task A_background_image_shows_behind_the_pages_in_place_of_the_background_color()
+    {
+        var (viewer, _) = await OpenAsync();
+        await Eventually.TrueAsync(() => viewer.Images!.Get(0) is not null);
+
+        viewer.BackgroundImageSource = ImageSource.FromFile("paper.png");
+
+        Assert.True(viewer.BackgroundImage.IsVisible);
+        Assert.Same(viewer.BackgroundImageSource, viewer.BackgroundImage.Source);
+        var (canvas, calls) = RecordingCanvas.Create();
+        viewer.Drawable.Draw(canvas, new RectF(0, 0, 416, 800));
+        Assert.DoesNotContain(PageDrawable.DayBackground, calls.Of("set_FillColor").Select(args => args[0]));
+
+        viewer.BackgroundImageSource = null;
+
+        Assert.False(viewer.BackgroundImage.IsVisible);
+        var (plain, plainCalls) = RecordingCanvas.Create();
+        viewer.Drawable.Draw(plain, new RectF(0, 0, 416, 800));
+        Assert.Equal(PageDrawable.DayBackground, plainCalls.Of("set_FillColor").First()[0]);
+    }
+
+    [Fact]
     public async Task Night_mode_inverts_the_pages_while_drawing_and_darkens_the_background()
     {
         var (viewer, _) = await OpenAsync();

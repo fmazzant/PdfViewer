@@ -5,6 +5,21 @@ All notable changes to the `Mafesoft.Maui.PdfViewer` package are documented in t
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `BackgroundImageSource` and `BackgroundImageAspect`: an image behind the pages, in place of the background color.
+
+### Changed
+
+- A darker gray around the pages and behind the thumbnails, so that the white pages stand out.
+
+### Fixed
+
+- The thumbnails panel, reopened, shows its thumbnails at once instead of after the first scroll.
+- iOS and Mac Catalyst: pages are rendered with CoreGraphics, as UIKit refused to draw on the render thread.
+
 ## [1.0.0] - 2026-12-06
 
 First release.

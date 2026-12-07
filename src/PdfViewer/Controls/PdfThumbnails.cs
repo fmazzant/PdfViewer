@@ -34,7 +34,7 @@ public class PdfThumbnails : ContentView
 
     private readonly PageDrawable _drawable = new()
     {
-        Background = Color.FromArgb("#D4D4D4"),
+        Background = Color.FromArgb("#555555"),
         NightBackgroundColor = Color.FromArgb("#141414"),
     };
 

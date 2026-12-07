@@ -19,6 +19,8 @@ All of them are bindable.
 | `ScrollMode` | `PdfScrollMode` | `Vertical` | `Vertical`, `Horizontal`, `SinglePage` (one whole page per screen; the viewer settles on a page after every swipe, unless it is zoomed in) |
 | `FitMode` | `PdfFitMode` | `Width` | `Width` (the page fills the width), `Page` (the whole page is visible) |
 | `PageSpacing` | `double` | 8 | Space between pages |
+| `BackgroundImageSource` | `ImageSource` | null | An image behind the pages, in place of the background color (`BackgroundColor`, a light gray by default); also in night mode |
+| `BackgroundImageAspect` | `Aspect` | `AspectFill` | How the background image fills the viewer |
 | `NightMode` | `bool` | false | Inverted page colors and a dark background, for reading in the dark. Applied while drawing, without rendering again; overlays keep their colors |
 | `ShowThumbnailsButton` | `bool` | true | Shows the round button that opens and closes the thumbnails panel, once a document is open. Without it the app opens the panel, which then sits beside the pages on every device and stays open after a choice |
 | `ThumbnailsPosition` | `PdfThumbnailsPosition` | `Bottom` | `Top`, `Left`, `Right`, `Bottom`: where the panel opens |
