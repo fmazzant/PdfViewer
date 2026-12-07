@@ -389,6 +389,34 @@ public sealed class PdfViewerDrawingTests : IDisposable
     }
 
     [Fact]
+    public async Task The_page_indicator_shows_the_current_page_and_the_page_count_while_the_pages_scroll()
+    {
+        Assert.False(new Mafesoft.Maui.PdfViewer.PdfViewer().PageIndicator.IsVisible);
+
+        var (viewer, _) = await OpenAsync();
+        var count = viewer.PageCount;
+        Assert.False(viewer.PageIndicator.IsVisible);
+
+        viewer.CurrentPage = 3;
+        viewer.OnScrolled(viewer.ScrollOffset);
+        Assert.True(viewer.PageIndicator.IsVisible);
+        Assert.Equal($"3 / {count}", viewer.PageIndicatorText);
+
+        viewer.PageIndicatorFormat = "Pagina {0} di {1}";
+        Assert.Equal($"Pagina 3 di {count}", viewer.PageIndicatorText);
+
+        viewer.PageIndicatorFormat = "Pagina {2}";
+        Assert.Equal($"3 / {count}", viewer.PageIndicatorText);
+
+        // Once the scroll rests, it goes away.
+        await Eventually.TrueAsync(() => !viewer.PageIndicator.IsVisible);
+
+        viewer.ShowPageIndicator = false;
+        viewer.OnScrolled(viewer.ScrollOffset);
+        Assert.False(viewer.PageIndicator.IsVisible);
+    }
+
+    [Fact]
     public async Task Night_mode_inverts_the_pages_while_drawing_and_darkens_the_background()
     {
         var (viewer, _) = await OpenAsync();

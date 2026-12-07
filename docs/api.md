@@ -22,6 +22,8 @@ All of them are bindable.
 | `BackgroundImageSource` | `ImageSource` | null | An image behind the pages, in place of the background color (`BackgroundColor`, a light gray by default); also in night mode |
 | `BackgroundImageAspect` | `Aspect` | `AspectFill` | How the background image fills the viewer |
 | `NightMode` | `bool` | false | Inverted page colors and a dark background, for reading in the dark. Applied while drawing, without rendering again; overlays keep their colors |
+| `ShowPageIndicator` | `bool` | true | Shows the current page and the page count at the top of the pages while they scroll; it fades out about a second after they rest |
+| `PageIndicatorFormat` | `string` | `"{0} / {1}"` | Text of the page indicator: `{0}` is the current page, `{1}` the page count, e.g. `"Page {0} of {1}"` |
 | `ShowThumbnailsButton` | `bool` | true | Shows the round button that opens and closes the thumbnails panel, once a document is open. Without it the app opens the panel, which then sits beside the pages on every device and stays open after a choice |
 | `ThumbnailsPosition` | `PdfThumbnailsPosition` | `Bottom` | `Top`, `Left`, `Right`, `Bottom`: where the panel opens |
 | `IsThumbnailsOpen` | `bool` | false | Whether the panel is open. Two-way, so the app can open and close it. On phones, with the button, the panel covers the pages and closes after a choice; elsewhere it sits beside them. `ShowThumbnailsButton="False"` with `IsThumbnailsOpen="True"` keeps the thumbnails always visible |

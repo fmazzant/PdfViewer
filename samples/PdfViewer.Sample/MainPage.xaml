@@ -13,7 +13,8 @@
         <pdf:PdfViewer x:Name="Viewer"
                        Grid.Row="1"
                        Source="sample.pdf"
-                       ThumbnailsPosition="Bottom" />
+                       ThumbnailsPosition="Bottom"
+                       PageIndicatorFormat="Pagina {0} di {1}" />
     </Grid>
 
 </ContentPage>

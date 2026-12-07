@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `BackgroundImageSource` and `BackgroundImageAspect`: an image behind the pages, in place of the background color.
+- A page indicator at the top of the pages, shown while they scroll: `ShowPageIndicator`, with its text set by
+  `PageIndicatorFormat`.
 
 ### Changed
 

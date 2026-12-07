@@ -3,6 +3,7 @@ using System.Collections.Specialized;
 using System.Diagnostics;
 using Mafesoft.Maui.PdfViewer.Layout;
 using Mafesoft.Maui.PdfViewer.Rendering;
+using Microsoft.Maui.Controls.Shapes;
 
 namespace Mafesoft.Maui.PdfViewer;
 
@@ -79,6 +80,16 @@ public class PdfViewer : ContentView
         nameof(BackgroundImageAspect), typeof(Aspect), typeof(PdfViewer), Aspect.AspectFill,
         propertyChanged: static (b, _, n) => ((PdfViewer)b)._backgroundImage.Aspect = (Aspect)n);
 
+    /// <summary>Bindable property for <see cref="ShowPageIndicator"/>.</summary>
+    public static readonly BindableProperty ShowPageIndicatorProperty = BindableProperty.Create(
+        nameof(ShowPageIndicator), typeof(bool), typeof(PdfViewer), true,
+        propertyChanged: static (b, _, _) => ((PdfViewer)b).UpdatePageIndicator());
+
+    /// <summary>Bindable property for <see cref="PageIndicatorFormat"/>.</summary>
+    public static readonly BindableProperty PageIndicatorFormatProperty = BindableProperty.Create(
+        nameof(PageIndicatorFormat), typeof(string), typeof(PdfViewer), "{0} / {1}",
+        propertyChanged: static (b, _, _) => ((PdfViewer)b).UpdatePageIndicator());
+
     /// <summary>Bindable property for <see cref="ShowThumbnailsButton"/>.</summary>
     public static readonly BindableProperty ShowThumbnailsButtonProperty = BindableProperty.Create(
         nameof(ShowThumbnailsButton), typeof(bool), typeof(PdfViewer), true,
@@ -119,6 +130,8 @@ public class PdfViewer : ContentView
     private readonly Grid _pagesArea;
     private readonly PdfThumbnails _panel;
     private readonly GraphicsView _button;
+    private readonly Label _pageLabel;
+    private readonly Border _pageIndicator;
     private readonly IDispatcher? _dispatcher;
     private bool? _isPhone;
 
@@ -138,9 +151,13 @@ public class PdfViewer : ContentView
     private Point _pinchAnchor;
     private Point? _zoomAnchor;
     private int _snapVersion;
+    private int _indicatorVersion;
 
     /// <summary>How long the scroll must rest before a single-page viewer settles on a page.</summary>
     private static readonly TimeSpan SnapDelay = TimeSpan.FromMilliseconds(150);
+
+    /// <summary>How long the page indicator stays once the scroll rests, before it fades out.</summary>
+    internal static readonly TimeSpan PageIndicatorDelay = TimeSpan.FromMilliseconds(1200);
 
     /// <summary>Creates the viewer.</summary>
     public PdfViewer()
@@ -199,6 +216,30 @@ public class PdfViewer : ContentView
         _button.GestureRecognizers.Add(toggle);
         SemanticProperties.SetDescription(_button, "Page thumbnails");
         SemanticProperties.SetHint(_button, "Opens and closes the page thumbnails");
+
+        // "3 / 12" at the top of the pages, away from the button and the panel; taps go through it.
+        _pageLabel = new Label
+        {
+            TextColor = Colors.White,
+            FontSize = 13,
+            HorizontalTextAlignment = TextAlignment.Center,
+            VerticalTextAlignment = TextAlignment.Center,
+        };
+        _pageIndicator = new Border
+        {
+            Content = _pageLabel,
+            BackgroundColor = Color.FromArgb("#99000000"),
+            Stroke = Colors.Transparent,
+            StrokeThickness = 0,
+            StrokeShape = new RoundRectangle { CornerRadius = 14 },
+            Padding = new Thickness(12, 5),
+            Margin = new Thickness(0, 12, 0, 0),
+            HorizontalOptions = LayoutOptions.Center,
+            VerticalOptions = LayoutOptions.Start,
+            InputTransparent = true,
+            IsVisible = false,
+        };
+        _pagesArea.Children.Add(_pageIndicator);
 
         Content = new Grid { Children = { _pagesArea, _panel, _button } };
 
@@ -299,6 +340,26 @@ public class PdfViewer : ContentView
     {
         get => (Aspect)GetValue(BackgroundImageAspectProperty);
         set => SetValue(BackgroundImageAspectProperty, value);
+    }
+
+    /// <summary>
+    /// Shows the current page and the page count over the pages while they scroll; it fades out once they rest.
+    /// Default: true.
+    /// </summary>
+    public bool ShowPageIndicator
+    {
+        get => (bool)GetValue(ShowPageIndicatorProperty);
+        set => SetValue(ShowPageIndicatorProperty, value);
+    }
+
+    /// <summary>
+    /// The text of the page indicator: <c>{0}</c> is the current page, <c>{1}</c> the page count.
+    /// Default: <c>"{0} / {1}"</c>; for example <c>"Pagina {0} di {1}"</c>.
+    /// </summary>
+    public string PageIndicatorFormat
+    {
+        get => (string)GetValue(PageIndicatorFormatProperty);
+        set => SetValue(PageIndicatorFormatProperty, value);
     }
 
     /// <summary>Shows the button that opens the thumbnails panel. Default: true.</summary>
@@ -419,6 +480,83 @@ public class PdfViewer : ContentView
 
     private double CoerceZoom(double zoom)
         => double.IsFinite(zoom) && zoom > 0 ? Math.Max(MinZoom, Math.Min(MaxZoom, zoom)) : Zoom;
+
+    private void UpdatePageIndicator()
+    {
+        if (_pageIndicator is null)
+        {
+            // Called by a property set before the constructor ended.
+            return;
+        }
+
+        var count = PageCount;
+        if (!ShowPageIndicator || count == 0)
+        {
+            HidePageIndicator();
+        }
+
+        if (count > 0)
+        {
+            var format = string.IsNullOrEmpty(PageIndicatorFormat) ? "{0} / {1}" : PageIndicatorFormat;
+            try
+            {
+                _pageLabel.Text = string.Format(System.Globalization.CultureInfo.CurrentCulture, format, CurrentPage, count);
+            }
+            catch (FormatException)
+            {
+                _pageLabel.Text = $"{CurrentPage} / {count}";
+            }
+        }
+    }
+
+    /// <summary>Shows the page indicator while the pages scroll; it fades out once they rest.</summary>
+    private void RevealPageIndicator()
+    {
+        if (!ShowPageIndicator || PageCount == 0)
+        {
+            return;
+        }
+
+        _pageIndicator.AbortAnimation("FadeTo");
+        _pageIndicator.Opacity = 1;
+        _pageIndicator.IsVisible = true;
+        var version = ++_indicatorVersion;
+        _ = FadePageIndicatorLaterAsync(version);
+    }
+
+    private async Task FadePageIndicatorLaterAsync(int version)
+    {
+        await Task.Delay(PageIndicatorDelay).ConfigureAwait(false);
+        PostToUi(async () =>
+        {
+            if (version != _indicatorVersion)
+            {
+                return;
+            }
+
+            try
+            {
+                await _pageIndicator.FadeToAsync(0, 250);
+            }
+            catch (Exception exception)
+            {
+                // No animation without a handler: hidden at once.
+                Trace.TraceWarning($"PdfViewer: the page indicator cannot fade out: {exception.Message}");
+            }
+
+            if (version == _indicatorVersion)
+            {
+                _pageIndicator.IsVisible = false;
+            }
+        });
+    }
+
+    private void HidePageIndicator()
+    {
+        ++_indicatorVersion;
+        _pageIndicator.AbortAnimation("FadeTo");
+        _pageIndicator.IsVisible = false;
+    }
 
     private void OnBackgroundImageChanged(ImageSource? source)
     {
@@ -582,6 +720,11 @@ public class PdfViewer : ContentView
     /// <summary>What draws the pages.</summary>
     internal PageDrawable Drawable => _drawable;
 
+    /// <summary>The page indicator and its text.</summary>
+    internal View PageIndicator => _pageIndicator;
+
+    internal string? PageIndicatorText => _pageLabel.Text;
+
     /// <summary>The image behind the pages.</summary>
     internal Image BackgroundImage => _backgroundImage;
 
@@ -646,6 +789,10 @@ public class PdfViewer : ContentView
         {
             _drawable.Background = background;
             _canvas.Invalidate();
+        }
+        else if (propertyName == CurrentPageProperty.PropertyName || propertyName == PageCountProperty.PropertyName)
+        {
+            UpdatePageIndicator();
         }
     }
 
@@ -944,6 +1091,7 @@ public class PdfViewer : ContentView
         }
 
         UpdateCurrentPage(layout);
+        RevealPageIndicator();
 
         // The native scroll view has no paging: once it rests, the viewer settles on the page that shows most.
         if (layout.IsPaged && !_scrollingToTarget && _scroll.Handler is not null)
