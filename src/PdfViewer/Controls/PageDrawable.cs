@@ -25,6 +25,7 @@ internal sealed class PageDrawable : IDrawable
     private static readonly Color DayBorder = Color.FromArgb("#33000000");
     private static readonly Color NightBorder = Color.FromArgb("#33FFFFFF");
     private static readonly Color NightPlaceholder = Colors.Black;
+    private static readonly Color PageShadow = Color.FromArgb("#66000000");
 
     /// <summary>The pages laid out for the current size; nothing is drawn without it.</summary>
     public Viewport? Layout { get; set; }
@@ -49,6 +50,9 @@ internal sealed class PageDrawable : IDrawable
 
     /// <summary>Fills the space around the pages; off when an image behind the canvas shows through.</summary>
     public bool FillsBackground { get; set; } = true;
+
+    /// <summary>Draws a soft shadow under each page, so that it seems to lie on the background.</summary>
+    public bool CastsShadow { get; set; }
 
     /// <summary>Inverts the colors of the pages and darkens the space around them.</summary>
     public bool NightMode { get; set; }
@@ -119,6 +123,16 @@ internal sealed class PageDrawable : IDrawable
         var y = (float)bounds.Y;
         var width = (float)bounds.Width;
         var height = (float)bounds.Height;
+
+        if (CastsShadow)
+        {
+            // The paper alone casts it: the image drawn over it stays sharp.
+            canvas.SaveState();
+            canvas.SetShadow(new SizeF(0, 2), 6, PageShadow);
+            canvas.FillColor = NightMode ? NightPlaceholder : Colors.White;
+            canvas.FillRectangle(x, y, width, height);
+            canvas.RestoreState();
+        }
 
         if (Images?.Get(pageIndex) is { } image)
         {

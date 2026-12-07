@@ -1167,6 +1167,22 @@ public class PdfViewer : ContentView
         _panel.WidthRequest = horizontal ? -1 : thickness;
         _panel.HeightRequest = horizontal ? thickness : -1;
         _panel.IsVisible = open;
+
+        // Raised above the pages: the shadow falls on them, on the side away from the edge the panel sits on.
+        const double lift = 4;
+        _panel.Shadow = new Shadow
+        {
+            Brush = Colors.Black,
+            Opacity = 0.45f,
+            Radius = 12,
+            Offset = position switch
+            {
+                PdfThumbnailsPosition.Top => new Point(0, lift),
+                PdfThumbnailsPosition.Left => new Point(lift, 0),
+                PdfThumbnailsPosition.Right => new Point(-lift, 0),
+                _ => new Point(0, -lift),
+            },
+        };
         _pagesArea.Margin = docked ? Side(thickness) : new Thickness(0);
 
         // The button sits in a corner on the side of the panel, and moves out of its way when it is open.

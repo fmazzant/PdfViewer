@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - A darker gray around the pages and behind the thumbnails, so that the white pages stand out.
+- The thumbnails panel looks raised: it casts a shadow on the pages, and each thumbnail casts a soft shadow on the
+  strip.
 
 ### Fixed
 

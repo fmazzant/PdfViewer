@@ -36,6 +36,7 @@ public class PdfThumbnails : ContentView
     {
         Background = Color.FromArgb("#555555"),
         NightBackgroundColor = Color.FromArgb("#141414"),
+        CastsShadow = true,
     };
 
     private readonly GraphicsView _canvas;
