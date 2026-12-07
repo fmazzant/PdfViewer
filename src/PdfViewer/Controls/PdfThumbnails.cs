@@ -53,6 +53,7 @@ public class PdfThumbnails : ContentView
         _extent = new BoxView
         {
             Color = Colors.Transparent,
+            BackgroundColor = Colors.Transparent,
             HorizontalOptions = LayoutOptions.Start,
             VerticalOptions = LayoutOptions.Start,
             WidthRequest = 0,
@@ -166,8 +167,10 @@ public class PdfThumbnails : ContentView
         base.OnPropertyChanged(propertyName);
         if (propertyName == IsVisibleProperty.PropertyName)
         {
-            // A closed panel renders nothing and keeps no images.
+            // A closed panel renders nothing and keeps no images. Reopened, the images come back from the cache
+            // without arriving from the renderer, so the strip is drawn again here.
             RequestPages();
+            _canvas.Invalidate();
             if (IsVisible)
             {
                 BringIntoView(Viewer?.CurrentPage ?? 1, animate: false);

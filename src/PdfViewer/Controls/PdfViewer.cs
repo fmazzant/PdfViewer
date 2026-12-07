@@ -143,6 +143,7 @@ public class PdfViewer : ContentView
         _extent = new BoxView
         {
             Color = Colors.Transparent,
+            BackgroundColor = Colors.Transparent,
             HorizontalOptions = LayoutOptions.Start,
             VerticalOptions = LayoutOptions.Start,
             WidthRequest = 0,

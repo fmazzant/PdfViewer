@@ -105,23 +105,22 @@ internal sealed class PdfKitRenderer : IPdfPageRenderer
         using var page = document.GetPage(pageIndex)
             ?? throw new PdfLoadException(PdfLoadFailedReason.Corrupted, $"Page {pageIndex + 1} cannot be read.");
 
-        // One point per pixel: the width asked for is already in pixels.
-        var format = new UIGraphicsImageRendererFormat { Scale = 1, Opaque = true };
-        using var renderer = new UIGraphicsImageRenderer(new CGSize(widthPx, heightPx), format);
-        var image = renderer.CreateImage(context =>
-        {
-            var cg = context.CGContext;
-            cg.SetFillColor(UIColor.White.CGColor);
-            cg.FillRect(new CGRect(0, 0, widthPx, heightPx));
+        // CoreGraphics only: the renderer runs on a worker thread, where UIKit (UIGraphicsImageRenderer) is refused.
+        // A bitmap context grows upwards like PDF space, so no flip is needed; one pixel per point of the image.
+        using var colorSpace = CGColorSpace.CreateDeviceRGB();
+        using var cg = new CGBitmapContext(
+            null, widthPx, heightPx, 8, 0, colorSpace, CGImageAlphaInfo.NoneSkipFirst | (CGImageAlphaInfo)CGBitmapFlags.ByteOrder32Little);
+        cg.SetFillColor(new CGColor(1, 1, 1, 1));
+        cg.FillRect(new CGRect(0, 0, widthPx, heightPx));
 
-            // PDF space grows upwards; the page's own transform applies the crop box and the rotation.
-            cg.SaveState();
-            cg.TranslateCTM(0, heightPx);
-            cg.ScaleCTM((nfloat)(widthPx / size.Width), (nfloat)(-heightPx / size.Height));
-            page.TransformContext(cg, PdfDisplayBox.Crop);
-            page.Draw(PdfDisplayBox.Crop, cg);
-            cg.RestoreState();
-        });
+        // The page's own transform applies the crop box and the rotation.
+        cg.ScaleCTM((nfloat)(widthPx / size.Width), (nfloat)(heightPx / size.Height));
+        page.TransformContext(cg, PdfDisplayBox.Crop);
+        page.Draw(PdfDisplayBox.Crop, cg);
+
+        using var bitmap = cg.ToImage()
+            ?? throw new InvalidOperationException($"Page {pageIndex + 1} could not be turned into an image.");
+        var image = UIImage.FromImage(bitmap);
 
         cancellationToken.ThrowIfCancellationRequested();
         return ValueTask.FromResult(new PdfPageImage(pageIndex, new PlatformImage(image)));
