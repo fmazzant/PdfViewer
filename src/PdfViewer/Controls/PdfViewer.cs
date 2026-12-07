@@ -241,7 +241,9 @@ public class PdfViewer : ContentView
         };
         _pagesArea.Children.Add(_pageIndicator);
 
-        Content = new Grid { Children = { _pagesArea, _panel, _button } };
+        // Nothing drawn outside the viewer, whatever the platform does with the canvas or the scroll view.
+        _pagesArea.IsClippedToBounds = true;
+        Content = new Grid { IsClippedToBounds = true, Children = { _pagesArea, _panel, _button } };
 
         _drawable.Overlays = Overlays;
         ((INotifyCollectionChanged)Overlays).CollectionChanged += (_, _) => _canvas.Invalidate();
