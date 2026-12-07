@@ -14,7 +14,7 @@
                        Grid.Row="1"
                        Source="sample.pdf"
                        ThumbnailsPosition="Bottom"
-                       PageIndicatorFormat="Pagina {0} di {1}" />
+                       PageIndicatorFormat="Page {0} of {1}" />
     </Grid>
 
 </ContentPage>
