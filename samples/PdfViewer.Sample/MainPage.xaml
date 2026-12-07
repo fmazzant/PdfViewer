@@ -5,16 +5,10 @@
              x:Class="PdfViewerSample.MainPage"
              Title="PdfViewer">
 
-    <Grid RowDefinitions="Auto,*">
-        <Label Text="{Binding Source={x:Reference Viewer}, Path=PageCount, StringFormat='Pages: {0}'}"
-               Margin="16,8" />
-
-        <!-- Level 1: one line. -->
-        <pdf:PdfViewer x:Name="Viewer"
-                       Grid.Row="1"
-                       Source="sample.pdf"
-                       ThumbnailsPosition="Bottom"
-                       PageIndicatorFormat="Page {0} of {1}" />
-    </Grid>
+    <!-- Level 1: one line. -->
+    <pdf:PdfViewer x:Name="Viewer"
+                   Source="sample.pdf"
+                   ThumbnailsPosition="Bottom"
+                   PageIndicatorFormat="Page {0} of {1}" />
 
 </ContentPage>
