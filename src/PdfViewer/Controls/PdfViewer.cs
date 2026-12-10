@@ -110,6 +110,11 @@ public class PdfViewer : ContentView
         nameof(ThumbnailSize), typeof(double), typeof(PdfViewer), double.NaN,
         propertyChanged: static (b, _, _) => ((PdfViewer)b).ApplyPanelLayout());
 
+    /// <summary>Bindable property for <see cref="ShowLoadingIndicator"/>.</summary>
+    public static readonly BindableProperty ShowLoadingIndicatorProperty = BindableProperty.Create(
+        nameof(ShowLoadingIndicator), typeof(bool), typeof(PdfViewer), true,
+        propertyChanged: static (b, _, _) => ((PdfViewer)b).UpdateLoadingIndicator());
+
     private static readonly BindablePropertyKey IsLoadingPropertyKey = BindableProperty.CreateReadOnly(
         nameof(IsLoading), typeof(bool), typeof(PdfViewer), false);
 
@@ -132,6 +137,10 @@ public class PdfViewer : ContentView
     private readonly GraphicsView _button;
     private readonly Label _pageLabel;
     private readonly Border _pageIndicator;
+    private readonly ActivityIndicator _loadingSpinner;
+    private readonly ProgressBar _loadingBar;
+    private readonly Label _loadingLabel;
+    private readonly Border _loadingIndicator;
     private readonly IDispatcher? _dispatcher;
     private bool? _isPhone;
 
@@ -240,6 +249,45 @@ public class PdfViewer : ContentView
             IsVisible = false,
         };
         _pagesArea.Children.Add(_pageIndicator);
+
+        // In the middle of the pages while a document loads: a spinner while the size is unknown, then a bar.
+        _loadingSpinner = new ActivityIndicator
+        {
+            Color = Colors.White,
+            WidthRequest = 32,
+            HeightRequest = 32,
+            HorizontalOptions = LayoutOptions.Center,
+        };
+        _loadingBar = new ProgressBar
+        {
+            ProgressColor = Colors.White,
+            BackgroundColor = Color.FromArgb("#40FFFFFF"),
+            WidthRequest = 160,
+            HorizontalOptions = LayoutOptions.Center,
+            IsVisible = false,
+        };
+        _loadingLabel = new Label
+        {
+            TextColor = Colors.White,
+            FontSize = 13,
+            HorizontalTextAlignment = TextAlignment.Center,
+            IsVisible = false,
+        };
+        _loadingIndicator = new Border
+        {
+            Content = new VerticalStackLayout { Spacing = 8, Children = { _loadingSpinner, _loadingBar, _loadingLabel } },
+            BackgroundColor = Color.FromArgb("#99000000"),
+            Stroke = Colors.Transparent,
+            StrokeThickness = 0,
+            StrokeShape = new RoundRectangle { CornerRadius = 12 },
+            Padding = new Thickness(20, 16),
+            HorizontalOptions = LayoutOptions.Center,
+            VerticalOptions = LayoutOptions.Center,
+            InputTransparent = true,
+            IsVisible = false,
+        };
+        SemanticProperties.SetDescription(_loadingIndicator, "Loading document");
+        _pagesArea.Children.Add(_loadingIndicator);
 
         // Nothing drawn outside the viewer, whatever the platform does with the canvas or the scroll view.
         _pagesArea.IsClippedToBounds = true;
@@ -394,6 +442,17 @@ public class PdfViewer : ContentView
         set => SetValue(ThumbnailSizeProperty, value);
     }
 
+    /// <summary>
+    /// Shows a loading indicator in the middle of the viewer while a document loads: a spinner while its size is
+    /// unknown, then a progress bar with the percentage. Turn it off to show an indicator of the app's own, bound to
+    /// <see cref="IsLoading"/> and <see cref="LoadingProgress"/>. Default: true.
+    /// </summary>
+    public bool ShowLoadingIndicator
+    {
+        get => (bool)GetValue(ShowLoadingIndicatorProperty);
+        set => SetValue(ShowLoadingIndicatorProperty, value);
+    }
+
     /// <summary>True while the document is being loaded or downloaded.</summary>
     public bool IsLoading
     {
@@ -509,6 +568,27 @@ public class PdfViewer : ContentView
                 _pageLabel.Text = $"{CurrentPage} / {count}";
             }
         }
+    }
+
+    private void UpdateLoadingIndicator()
+    {
+        if (_loadingIndicator is null)
+        {
+            // Called by a property set before the constructor ended.
+            return;
+        }
+
+        var visible = ShowLoadingIndicator && IsLoading;
+        var progress = Math.Clamp(LoadingProgress, 0, 1);
+        var known = progress > 0;
+
+        _loadingIndicator.IsVisible = visible;
+        _loadingSpinner.IsRunning = visible && !known;
+        _loadingSpinner.IsVisible = !known;
+        _loadingBar.IsVisible = known;
+        _loadingBar.Progress = progress;
+        _loadingLabel.IsVisible = known;
+        _loadingLabel.Text = progress.ToString("P0", System.Globalization.CultureInfo.CurrentCulture);
     }
 
     /// <summary>Shows the page indicator while the pages scroll; it fades out once they rest.</summary>
@@ -770,6 +850,9 @@ public class PdfViewer : ContentView
     /// <summary>Runs an action on the UI thread; images arrive on the render worker.</summary>
     internal void PostToUi(Action action) => Post(action);
 
+    /// <summary>Whether the built-in loading indicator is on screen. Tests read it.</summary>
+    internal bool IsLoadingIndicatorVisible => _loadingIndicator.IsVisible;
+
     /// <summary>The scroll offset of the native scroll view, at <see cref="Zoom"/>.</summary>
     internal Point ScrollOffset => _scrollOffset;
 
@@ -795,6 +878,10 @@ public class PdfViewer : ContentView
         else if (propertyName == CurrentPageProperty.PropertyName || propertyName == PageCountProperty.PropertyName)
         {
             UpdatePageIndicator();
+        }
+        else if (propertyName == IsLoadingProperty.PropertyName || propertyName == LoadingProgressProperty.PropertyName)
+        {
+            UpdateLoadingIndicator();
         }
     }
 

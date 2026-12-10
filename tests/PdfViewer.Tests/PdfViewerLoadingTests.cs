@@ -209,6 +209,29 @@ public sealed class PdfViewerLoadingTests : IDisposable
     }
 
     [Fact]
+    public async Task The_loading_indicator_shows_while_a_document_loads_unless_turned_off()
+    {
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        ConfigureRenderer = r => r.OpenGate = gate.Task;
+        var viewer = NewViewer(out var events);
+        Assert.False(viewer.IsLoadingIndicatorVisible);
+
+        var load = viewer.LoadAsync(File("slow.pdf"));
+        await events.WaitAsync(() => Renderers.Count > 0 && Renderers[0].Opened.Count == 1);
+        Assert.True(viewer.IsLoading);
+        Assert.True(viewer.IsLoadingIndicatorVisible);
+
+        viewer.ShowLoadingIndicator = false;
+        Assert.False(viewer.IsLoadingIndicatorVisible);
+        viewer.ShowLoadingIndicator = true;
+        Assert.True(viewer.IsLoadingIndicatorVisible);
+
+        gate.SetResult();
+        await load.WaitAsync(Timeout);
+        Assert.False(viewer.IsLoadingIndicatorVisible);
+    }
+
+    [Fact]
     public async Task Cancelling_LoadAsync_throws_and_raises_nothing()
     {
         var viewer = NewViewer(out var events);

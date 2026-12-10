@@ -63,7 +63,7 @@ Every source ends up as a local, seekable file before the renderer opens it: the
 
 ### Downloads
 
-While a document loads, `IsLoading` is true and `LoadingProgress` goes from 0 to 1. A download without a known length stays at 0 until it ends: show an indeterminate indicator with `IsLoading` then.
+While a document loads, the viewer shows an indicator in its middle: a spinner while the size is unknown, then a progress bar with the percentage. To show your own instead, set `ShowLoadingIndicator="False"` and bind to `IsLoading` and `LoadingProgress`, which goes from 0 to 1. A download without a known length stays at 0 until it ends: show an indeterminate indicator with `IsLoading` then.
 
 ```xml
 <ProgressBar Progress="{Binding Source={x:Reference Viewer}, Path=LoadingProgress}"

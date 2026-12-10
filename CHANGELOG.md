@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `BackgroundImageSource` and `BackgroundImageAspect`: an image behind the pages, in place of the background color.
 - A page indicator at the top of the pages, shown while they scroll: `ShowPageIndicator`, with its text set by
   `PageIndicatorFormat`.
+- A loading indicator in the middle of the viewer while a document loads: a spinner while its size is unknown, then a
+  progress bar with the percentage. `ShowLoadingIndicator` turns it off.
 
 ### Changed
 

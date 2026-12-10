@@ -28,6 +28,7 @@ All of them are bindable.
 | `ThumbnailsPosition` | `PdfThumbnailsPosition` | `Bottom` | `Top`, `Left`, `Right`, `Bottom`: where the panel opens |
 | `IsThumbnailsOpen` | `bool` | false | Whether the panel is open. Two-way, so the app can open and close it. On phones, with the button, the panel covers the pages and closes after a choice; elsewhere it sits beside them. `ShowThumbnailsButton="False"` with `IsThumbnailsOpen="True"` keeps the thumbnails always visible |
 | `ThumbnailSize` | `double` | NaN | Width of the thumbnails; NaN means 96 on phones, 128 on tablets and desktops |
+| `ShowLoadingIndicator` | `bool` | true | Shows a loading indicator in the middle of the viewer while a document loads: a spinner while the size is unknown, then a progress bar with the percentage. Turn it off to show one of the app's own |
 | `IsLoading` | `bool` | false | Read-only. True while loading or downloading |
 | `LoadingProgress` | `double` | 0 | Read-only. How much of the document is downloaded or copied, from 0 to 1; 0 while the length is unknown, 1 once the document is open |
 | `Overlays` | `IList<IPdfPageOverlay>` | empty | Layers drawn on top of the pages, see [overlays](extending.md#overlays) |
