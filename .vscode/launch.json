@@ -1,0 +1,13 @@
+{
+    // Debug the .NET MAUI sample with the official .NET MAUI extension (ms-dotnettools.dotnet-maui).
+    // Startup project and target device are picked from the status bar ("{ }" icon → Startup Project / Debug Target).
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": ".NET MAUI",
+            "type": "maui",
+            "request": "launch",
+            "preLaunchTask": "maui: Build"
+        }
+    ]
+}
