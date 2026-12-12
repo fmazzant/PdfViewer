@@ -17,7 +17,7 @@ public interface IPdfPageRenderer : IAsyncDisposable
 builder.UsePdfViewer(o => o.UseRenderer<MyRenderer>());
 ```
 
-Page indexes start from 0. Calls for one document are serialized on a single worker, so implementations do not need to be thread-safe. This leaves room for an alternative package built on a cross-platform engine (for example PDFium), for apps that want identical text search everywhere and accept one more native library.
+Page indexes start from 0. Calls for one document are serialized on a single worker, so implementations do not need to be thread-safe.
 
 When a document cannot be opened, throw `PdfLoadException` with its reason: `WrongPassword` makes the viewer raise `PasswordRequested` and call `OpenAsync` again with the password, `NotSupported` and `Corrupted` end in `LoadFailed`. Any other exception from `OpenAsync` is reported as `Corrupted`.
 
@@ -52,4 +52,4 @@ public interface IPdfPageOverlay
 Viewer.Overlays.Add(new WatermarkOverlay("DRAFT"));
 ```
 
-`PdfPageContext` carries the page index, the page size in PDF points and the current zoom. Watermarks, search highlights and, later, annotations all go through overlays, without touching the rendering engine.
+`PdfPageContext` carries the page index, the page size in PDF points and the current zoom. Watermarks and highlights go through overlays, without touching the rendering engine.

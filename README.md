@@ -69,8 +69,6 @@ be built on it.
 
 ## Features
 
-The whole public API is declared from 1.0.0, so the later versions fill it in without breaking changes.
-
 | Feature | Description | Version |
 |---|---|---|
 | Rendering on every platform | Android `PdfRenderer`, PDFKit on iOS and macOS, `Windows.Data.Pdf` | 1.0.0 |
@@ -85,9 +83,6 @@ The whole public API is declared from 1.0.0, so the later versions fill it in wi
 | Overlays | Layers drawn on top of the pages, in PDF points: watermarks, highlights | 1.0.0 |
 | Indicators | A loading indicator with the percentage of the download, a page indicator while the pages scroll | 1.0.0 |
 | Background | A gray around the pages, or an image (`BackgroundImageSource`) | 1.0.0 |
-| Progressive rendering | A low-resolution draft first, then the full resolution for the screen density | 1.1.0 |
-| Desktop input | Mouse wheel, trackpad zoom, Ctrl+wheel, keyboard shortcuts on macOS and Windows | 1.2.0 |
-| Text search | Search and highlights on iOS, macOS and Android 15+ | 1.3.0 |
 
 ## Packages
 
@@ -207,7 +202,6 @@ For fully custom layouts there is also a separate control: `<pdf:PdfThumbnails V
 | Page rendering | yes | yes | yes | yes |
 | Password | Android 15+ | yes | yes | yes |
 | Night mode | Android 10+ | yes | yes | yes |
-| Text, for search (1.3.0) | Android 15+ | yes | yes | alternative renderer |
 
 All renderers are part of the operating system: none adds a dependency. See [Platforms](docs/platforms.md) for what
 each one can and cannot do.
