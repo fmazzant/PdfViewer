@@ -266,7 +266,7 @@ The Windows target builds only on Windows; iOS and Mac Catalyst build on Windows
 | `src/PdfViewer` | The library: `Controls`, `Layout` (the `Viewport`), `Rendering`, `Caching`, `Sources`, `Overlays`, `Hosting` (`UsePdfViewer()`), and the native renderers in `Platforms` and `Rendering/Apple` |
 | `tests/PdfViewer.Tests` | Unit tests of the platform-independent engine, on `net10.0`: layout, sources, scheduling, cache, the controls |
 | `samples/PdfViewer.Sample` | A .NET MAUI app for Android, iOS, macOS and Windows |
-| `assets/test-pdfs` | The documents planned for the device tests |
+| `assets/test-pdfs` | The test documents for the device tests, and the script that generates them |
 | `docs` | The design document and the reference pages |
 
 The project uses the short name `PdfViewer`; the assembly, root namespace and NuGet package are named
