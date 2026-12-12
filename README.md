@@ -83,6 +83,8 @@ The whole public API is declared from 1.0.0, so the later versions fill it in wi
 | Night mode | Inverted page colors and a dark background, applied while drawing | 1.0.0 |
 | Thumbnails | The built-in button and panel on any side, and the `PdfThumbnails` control | 1.0.0 |
 | Overlays | Layers drawn on top of the pages, in PDF points: watermarks, highlights | 1.0.0 |
+| Indicators | A loading indicator with the percentage of the download, a page indicator while the pages scroll | 1.0.0 |
+| Background | A gray around the pages, or an image (`BackgroundImageSource`) | 1.0.0 |
 | Progressive rendering | A low-resolution draft first, then the full resolution for the screen density | 1.1.0 |
 | Desktop input | Mouse wheel, trackpad zoom, Ctrl+wheel, keyboard shortcuts on macOS and Windows | 1.2.0 |
 | Text search | Search and highlights on iOS, macOS and Android 15+ | 1.3.0 |
