@@ -90,13 +90,9 @@ jobs:
     - name: Build the library
       run: dotnet build -c Release src/PdfViewer/PdfViewer.csproj
 
-    # iOS and Mac Catalyst apps need a Mac to build: the sample is built for Android and Windows only.
-    - name: Build the sample
-      run: |
-        for FRAMEWORK in net10.0-android net10.0-windows10.0.19041.0; do
-          dotnet build -c Debug samples/PdfViewer.Sample/PdfViewer.Sample.csproj -f $FRAMEWORK -p:TargetFrameworks=$FRAMEWORK
-        done
-
+    # Pack before building the sample: the sample build passes TargetFrameworks to the library it references, which
+    # restores it again for that single framework and overwrites obj/project.assets.json. pack --no-build does not
+    # restore, so after the sample it would miss the other frameworks (NETSDK1005).
     - name: Pack
       run: dotnet pack -c Release --no-build -o artifacts src/PdfViewer/PdfViewer.csproj
 
@@ -105,3 +101,10 @@ jobs:
       with:
         name: nuget-package
         path: artifacts/*
+
+    # iOS and Mac Catalyst apps need a Mac to build: the sample is built for Android and Windows only.
+    - name: Build the sample
+      run: |
+        for FRAMEWORK in net10.0-android net10.0-windows10.0.19041.0; do
+          dotnet build -c Debug samples/PdfViewer.Sample/PdfViewer.Sample.csproj -f $FRAMEWORK -p:TargetFrameworks=$FRAMEWORK
+        done
