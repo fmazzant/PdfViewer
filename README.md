@@ -83,6 +83,8 @@ The whole public API is declared from 1.0.0, so the later versions fill it in wi
 | Night mode | Inverted page colors and a dark background, applied while drawing | 1.0.0 |
 | Thumbnails | The built-in button and panel on any side, and the `PdfThumbnails` control | 1.0.0 |
 | Overlays | Layers drawn on top of the pages, in PDF points: watermarks, highlights | 1.0.0 |
+| Indicators | A loading indicator with the percentage of the download, a page indicator while the pages scroll | 1.0.0 |
+| Background | A gray around the pages, or an image (`BackgroundImageSource`) | 1.0.0 |
 | Progressive rendering | A low-resolution draft first, then the full resolution for the screen density | 1.1.0 |
 | Desktop input | Mouse wheel, trackpad zoom, Ctrl+wheel, keyboard shortcuts on macOS and Windows | 1.2.0 |
 | Text search | Search and highlights on iOS, macOS and Android 15+ | 1.3.0 |
@@ -266,7 +268,7 @@ The Windows target builds only on Windows; iOS and Mac Catalyst build on Windows
 | `src/PdfViewer` | The library: `Controls`, `Layout` (the `Viewport`), `Rendering`, `Caching`, `Sources`, `Overlays`, `Hosting` (`UsePdfViewer()`), and the native renderers in `Platforms` and `Rendering/Apple` |
 | `tests/PdfViewer.Tests` | Unit tests of the platform-independent engine, on `net10.0`: layout, sources, scheduling, cache, the controls |
 | `samples/PdfViewer.Sample` | A .NET MAUI app for Android, iOS, macOS and Windows |
-| `assets/test-pdfs` | The documents planned for the device tests |
+| `assets/test-pdfs` | The test documents for the device tests, and the script that generates them |
 | `docs` | The design document and the reference pages |
 
 The project uses the short name `PdfViewer`; the assembly, root namespace and NuGet package are named
