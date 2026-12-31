@@ -6,7 +6,7 @@ All public types are in the `Mafesoft.Maui.PdfViewer` namespace and in the XAML 
 
 ### Properties
 
-All of them are bindable.
+All of them are bindable, except `Overlays`, a collection.
 
 | Property | Type | Default | Description |
 |---|---|---|---|
@@ -19,7 +19,7 @@ All of them are bindable.
 | `ScrollMode` | `PdfScrollMode` | `Vertical` | `Vertical`, `Horizontal`, `SinglePage` (one whole page per screen; the viewer settles on a page after every swipe, unless it is zoomed in) |
 | `FitMode` | `PdfFitMode` | `Width` | `Width` (the page fills the width), `Page` (the whole page is visible) |
 | `PageSpacing` | `double` | 8 | Space between pages |
-| `BackgroundImageSource` | `ImageSource` | null | An image behind the pages, in place of the background color (`BackgroundColor`, a light gray by default); also in night mode |
+| `BackgroundImageSource` | `ImageSource` | null | An image behind the pages, in place of the background color (`BackgroundColor`, a dark gray by default); also in night mode |
 | `BackgroundImageAspect` | `Aspect` | `AspectFill` | How the background image fills the viewer |
 | `NightMode` | `bool` | false | Inverted page colors and a dark background, for reading in the dark. Applied while drawing, without rendering again; overlays keep their colors |
 | `ShowPageIndicator` | `bool` | true | Shows the current page and the page count at the top of the pages while they scroll; it fades out about a second after they rest |

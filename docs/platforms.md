@@ -2,6 +2,8 @@
 
 Every renderer is part of the operating system: none adds a native library to the app. Every platform is supported from 1.0.0; Android and iOS are the reference platforms for quality and testing.
 
+> **Status:** the renderers build for every platform, but none has been verified on a device yet: Android ([#1](https://github.com/fmazzant/PdfViewer/issues/1)), iOS and Mac Catalyst ([#2](https://github.com/fmazzant/PdfViewer/issues/2)), Windows ([#3](https://github.com/fmazzant/PdfViewer/issues/3), only the renderer smoke-tested outside MAUI). This page describes how each renderer is built to behave.
+
 | Feature | Android | iOS | macOS | Windows |
 |---|---|---|---|---|
 | Minimum version | Android 5.0 (API 21) | iOS 15 | Mac Catalyst 15 | Windows 10 1809 |

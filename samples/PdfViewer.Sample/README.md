@@ -2,8 +2,6 @@
 
 A .NET MAUI app for Android, iOS, macOS and Windows that shows `Resources/Raw/sample.pdf` with `<pdf:PdfViewer Source="sample.pdf" />`.
 
-It grows with the library into a gallery of use cases: every source type, binding, thumbnails on each side, night mode, password-protected documents and overlays.
-
 ## Run it
 
 ```bash
