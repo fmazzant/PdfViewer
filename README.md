@@ -14,10 +14,6 @@ experience on Android, iOS, macOS and Windows, and one line of XAML is enough to
 viewer adds no native library to the app. It includes a scrollable page thumbnails panel that you can place at the
 top, left, right or bottom of the viewer.
 
-> **Status:** 1.0.0 builds for every platform and its engine is covered by unit tests, but it has not been verified
-> on devices yet: Android ([#1](https://github.com/fmazzant/PdfViewer/issues/1)), iOS and Mac Catalyst ([#2](https://github.com/fmazzant/PdfViewer/issues/2)) and Windows
-> ([#3](https://github.com/fmazzant/PdfViewer/issues/3), where only the renderer was smoke-tested). Reports from real devices are welcome.
-
 The changes of every release are listed in the [CHANGELOG](CHANGELOG.md). To report a security problem, read the
 [security policy](SECURITY.md).
 
@@ -55,7 +51,7 @@ PdfViewer aims to be the reference open source viewer for MAUI: free, light and 
 - **Smooth with huge documents.** Page virtualization, a memory-capped cache of the pages off screen, and the
   current image kept on screen, scaled, while a sharper one renders.
 - **Every platform from the start.** Android, iOS, macOS and Windows from 1.0.0; Android and iOS are the reference
-  platforms for quality and testing, and their verification on devices is in progress.
+  platforms for quality and testing.
 
 PdfViewer is a **viewer**: opening, scrolling, zooming, navigating, thumbnails, password-protected documents.
 Annotations, signatures and form filling are out of scope, but an overlay layer draws on top of the pages so they can
@@ -208,8 +204,7 @@ For fully custom layouts there is also a separate control: `<pdf:PdfThumbnails V
 | Night mode | Android 10+ | yes | yes | yes |
 
 All renderers are part of the operating system: none adds a dependency. See [Platforms](docs/platforms.md) for what
-each one can and cannot do. The table describes what each renderer is built to support: none of them has been verified
-on a device yet ([#1](https://github.com/fmazzant/PdfViewer/issues/1), [#2](https://github.com/fmazzant/PdfViewer/issues/2), [#3](https://github.com/fmazzant/PdfViewer/issues/3)).
+each one can and cannot do.
 
 ## How it works
 

@@ -13,9 +13,6 @@ opens at the top, left, right or bottom of the viewer.
 
 Target frameworks: .NET 10 for Android (API 21+), iOS 15+, Mac Catalyst 15+ and Windows 10 1809+.
 
-Status: 1.0.0 is covered by unit tests but not verified on devices yet: Android ([#1](https://github.com/fmazzant/PdfViewer/issues/1)), iOS and Mac Catalyst
-([#2](https://github.com/fmazzant/PdfViewer/issues/2)), Windows ([#3](https://github.com/fmazzant/PdfViewer/issues/3)).
-
 ## Quick start
 
 ```
